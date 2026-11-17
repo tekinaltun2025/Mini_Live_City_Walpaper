@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini City Studio</title>
+<style>
+:root{
+  --vellum:#edf0f3; --paper:#fafbfc; --ink:#121a2b; --graphite:#5b667a; --line:#d3d9e2; --soft:#e3e8ee;
+  --park:#2e9e5b; --home:#f0b429; --shop:#e5484d; --civic:#3e63dd; --flow:#13a3a3;
+  --font:"Avenir Next","Segoe UI Variable Display","Ubuntu","Cantarell",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--vellum)}
+body{margin:0;color:var(--ink);font:14px/1.5 var(--font);background:
+  linear-gradient(var(--vellum),var(--vellum));min-height:100vh}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--civic);outline-offset:2px}
+.top{display:flex;align-items:center;gap:18px;padding:14px clamp(16px,3vw,40px)}
+.brand{display:flex;align-items:center;gap:11px;font-size:18px;font-weight:650;letter-spacing:-.2px}
+.brand svg{width:30px;height:30px}
+.sp{flex:1}
+.state{display:flex;align-items:center;gap:9px;color:var(--graphite);min-width:0}
+.state b{font-weight:550;color:var(--ink);max-width:30vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lamp{width:10px;height:10px;border-radius:50%;background:#aab3c2;flex:none}
+.lamp.run{background:var(--home)} .lamp.ok{background:var(--park)} .lamp.err{background:var(--shop)}
+.lamp.run{animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+.btn{border:1px solid var(--line);background:var(--paper);padding:9px 16px;border-radius:9px;cursor:pointer;font-weight:550}
+.btn:hover{border-color:#b6bfcd} .btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.go{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.go:hover{background:#26324d}
+.btn.stop{color:var(--shop);border-color:#e5484d55}
+.btn.small{padding:5px 11px;font-size:13px}
+.pending{display:none;font-size:12.5px;color:#8a5a00;background:#f0b42926;border-radius:99px;padding:3px 11px}
+.pending.on{display:inline-block}
+
+.wrap{padding:0 clamp(16px,3vw,40px) 56px;max-width:1680px;margin:0 auto}
+.hero{position:relative;aspect-ratio:1600/430;border-radius:16px;overflow:hidden;background:#d9dfe7;border:1px solid var(--line)}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--graphite);padding:24px;
+  background:linear-gradient(#0000,#0000),repeating-linear-gradient(0deg,#0000 0 31px,#c8d0db 31px 32px),repeating-linear-gradient(90deg,#0000 0 31px,#c8d0db 31px 32px)}
+.hero .empty b{display:block;font-size:19px;color:var(--ink);font-weight:600;margin-bottom:4px}
+.hero .veil{position:absolute;inset:0;display:none;place-items:center;background:#fafbfcb8}
+.hero.busy .veil{display:grid}
+.ring{width:36px;height:36px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--ink);animation:rot .9s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.heroBar{position:absolute;left:12px;bottom:12px;display:flex;gap:8px}
+.heroBar select{appearance:none;background:#fafbfce6;border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer;backdrop-filter:blur(6px)}
+.meter{position:absolute;left:0;right:0;bottom:0;height:5px;background:#12182b14}
+.meter i{display:block;height:100%;width:0;background:var(--civic);transition:width .7s}
+.sub{display:flex;justify-content:space-between;gap:12px;color:var(--graphite);font-size:13px;padding:8px 4px 0;min-height:30px}
+.alert{display:none;margin:8px 0 0;padding:10px 14px;border-radius:10px;background:#e5484d14;color:#a02630}
+
+.desk{margin-top:18px;background:var(--paper);border:1px solid var(--line);border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr)}
+.desk>section{padding:22px 26px;min-width:0}
+.desk>section+section{border-left:1px solid var(--line)}
+.desk.two{grid-template-columns:1.1fr 1fr 1fr;margin-top:14px}
+@media(max-width:1100px){.desk,.desk.two{grid-template-columns:1fr 1fr}.desk>section:nth-child(3){grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:720px){.desk,.desk.two{grid-template-columns:1fr}.desk>section+section{border-left:0;border-top:1px solid var(--line)}}
+h2{margin:0;font-size:19px;font-weight:650;letter-spacing:-.2px}
+.lead{margin:2px 0 16px;color:var(--graphite);font-size:13px}
+.lead i{font-style:normal;color:var(--ink);background:var(--soft);padding:1px 8px;border-radius:99px;margin-left:4px;font-size:12px}
+
+.faders{display:flex;gap:6px;justify-content:space-between}
+.fader{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.fader .num{font-size:34px;font-weight:300;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+.fader .lab{font-size:13px;font-weight:550;text-align:center;line-height:1.2}
+.fader .lab small{display:block;font-weight:400;color:var(--graphite);font-size:11.5px;margin-top:2px}
+.track{position:relative;width:46px;height:170px;touch-action:none;cursor:ns-resize;outline-offset:4px;border-radius:8px}
+.track .groove{position:absolute;left:50%;top:6px;bottom:6px;width:8px;margin-left:-4px;border-radius:99px;background:var(--soft)}
+.track .fill{position:absolute;left:50%;bottom:6px;width:8px;margin-left:-4px;border-radius:99px;background:var(--c)}
+.track .tick{position:absolute;left:0;width:10px;height:1px;background:#9aa5b6}
+.track .tick.r{left:auto;right:0}
+.track .cap{position:absolute;left:50%;width:34px;height:20px;margin:-10px 0 0 -17px;border-radius:5px;background:#fff;border:1px solid #b9c2d0;
+  box-shadow:0 1px 0 #fff inset,0 3px 6px #12182b26;display:grid;place-items:center}
+.track .cap:after{content:"";width:18px;height:3px;border-radius:2px;background:var(--c)}
+.track:active .cap{box-shadow:0 1px 0 #fff inset,0 1px 3px #12182b40}
+
+.rule{height:1px;background:var(--line);margin:18px 0}
+.row{display:flex;align-items:center;gap:14px;padding:7px 0}
+.row .t{flex:1;min-width:0} .row .t small{display:block;color:var(--graphite);font-size:12.5px}
+.sw{position:relative;flex:none;width:42px;height:24px}
+.sw input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:99px;background:#c3cbd8;transition:background .2s}
+.sw i:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #12182b40;transition:transform .2s}
+.sw input:checked+i{background:var(--ink)} .sw input:checked+i:after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--civic);outline-offset:2px}
+
+.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}
+.seg button{border:0;background:transparent;padding:6px 13px;border-radius:7px;cursor:pointer;color:var(--graphite)}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px #12182b22}
+
+.sky{position:relative;margin:2px 0 6px}
+.sky svg{width:100%;height:auto;display:block;overflow:visible}
+.sky .ph{cursor:pointer}
+.sky .ph circle{fill:var(--paper);stroke:#9aa5b6;stroke-width:1.5;transition:.2s}
+.sky .ph:hover circle{stroke:var(--ink)}
+.sky .ph text{font-size:10.5px;fill:var(--graphite);text-anchor:middle}
+.sky .ph.on circle{stroke:var(--ink);stroke-width:2}
+.sky .sun{transition:transform .6s cubic-bezier(.3,.8,.3,1)}
+.sky .arc{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:3 5}
+.sky .cap{font-size:12.5px;fill:var(--graphite);text-anchor:middle}
+
+.wx{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:12px}
+.tile{border:1px solid var(--line);background:var(--paper);border-radius:11px;padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:var(--graphite);font-size:12px}
+.tile svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tile:hover{border-color:#aab4c4}
+.tile.on{border-color:var(--ink);color:var(--ink);background:#fff;box-shadow:0 0 0 1px var(--ink) inset}
+.tile.lock{cursor:default}
+.wx.dim .tile{opacity:.4;pointer-events:none}
+
+.lm{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:560px){.lm{grid-template-columns:repeat(3,1fr)}}
+.lm .tile{padding:12px 4px 9px}
+.seasons{display:flex;gap:8px;margin-top:6px}
+.season{flex:1;border:1px solid var(--line);background:var(--paper);border-radius:11px;padding:10px 8px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12.5px;color:var(--graphite)}
+.season .dots{display:flex}.season .dots i{width:15px;height:15px;border-radius:50%;margin-left:-4px;border:2px solid var(--paper)}
+.season.on{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset;background:#fff}
+.fld{display:flex;align-items:center;gap:8px}
+input[type=number],input[type=text],select,textarea{background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 11px}
+textarea{width:100%;min-height:92px;resize:vertical;line-height:1.5}
+.out{margin-top:12px;font-size:13px}
+.out .c{display:inline-block;background:var(--soft);border-radius:7px;padding:2px 9px;margin:0 6px 6px 0}
+.out .u{color:#8a5a00}
+.est{font-size:15px;margin:10px 0 2px} .est b{font-weight:650}
+.prof{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pre{display:flex;gap:7px;flex-wrap:wrap}
+.pre button{border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:6px 14px;cursor:pointer}
+.pre button:hover{border-color:var(--ink)}
+details summary{cursor:pointer;color:var(--graphite);padding:4px 0}
+pre{margin:8px 0 0;max-height:190px;overflow:auto;background:var(--vellum);border-radius:9px;padding:10px;font-size:12px;white-space:pre-wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,24px);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" fill="#fff" stroke="#121a2b" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 10l12 7 12-7M16 17v12" fill="none" stroke="#121a2b" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 17 28 10v12L16 29z" fill="#3e63dd"/><path d="M16 17 4 10v12l12 7z" fill="#2e9e5b"/><path d="M16 3 28 10 16 17 4 10z" fill="#f0b429"/></svg>
+    Mini City Studio
+  </div>
+  <span class="pending" id="dirty">Yeni düzen için render gerekiyor</span>
+  <div class="sp"></div>
+  <div class="state"><span class="lamp" id="lamp"></span><b id="stText">Hazır</b></div>
+  <button class="btn" id="btnPrev">Önizleme al</button>
+  <button class="btn go" id="btnRender">Render et ve uygula</button>
+  <button class="btn stop" id="btnCancel" style="display:none">Durdur</button>
+</div>
+
+<div class="wrap">
+  <div class="hero" id="hero">
+    <div class="empty" id="empty"><div><b>Şehrin burada görünecek</b>Ayarları değiştir, sonra “Önizleme al” de. Yaklaşık 30 saniye sürer.</div></div>
+    <img id="img" alt="Şehir önizlemesi" hidden>
+    <div class="veil"><div class="ring"></div></div>
+    <div class="heroBar">
+      <select id="pvPhase" aria-label="Önizleme saati"><option value="sunrise">Gün doğumu</option><option value="morning">Sabah</option><option value="noon" selected>Öğle</option><option value="afternoon">İkindi</option><option value="sunset">Gün batımı</option><option value="night">Gece</option></select>
+      <select id="pvWeather" aria-label="Önizleme havası"><option value="clear">Güneşli</option><option value="cloudy">Bulutlu</option><option value="rain">Yağmur</option><option value="snow">Kar</option><option value="wind">Rüzgâr</option></select>
+    </div>
+    <div class="meter"><i id="bar"></i></div>
+  </div>
+  <div class="sub"><span id="mLeft"></span><span id="mRight"></span></div>
+  <div class="alert" id="err"></div>
+
+  <div class="desk">
+    <section>
+      <h2>Mahalle</h2>
+      <p class="lead">Şehrin yapısı. Değişince yeniden render gerekir.</p>
+      <div class="faders" id="fCity"></div>
+      <div class="rule"></div>
+      <div class="row"><div class="t">Mevsim</div></div>
+      <div class="seasons" id="seasons"></div>
+      <div class="rule"></div>
+      <div class="row"><div class="t">Şehir numarası<small>Aynı ayarlarla başka bir yerleşim üretir</small></div>
+        <div class="fld"><input type="number" id="seed" min="1" max="99999" style="width:88px"><button class="btn small" id="dice">Karıştır</button></div></div>
+    </section>
+
+    <section>
+      <h2>Sokaklar</h2>
+      <p class="lead">Hareketli kısım. Değişiklik <i>anında</i> uygulanır.</p>
+      <div class="faders" id="fLive"></div>
+      <div class="rule"></div>
+      <div class="row"><div class="t">Hareket akıcılığı<small id="mnote">Akıcı olan daha çok işlemci kullanır</small></div>
+        <div class="seg" id="motion"><button data-v="eco">Tasarruf</button><button data-v="balanced">Dengeli</button><button data-v="smooth">Akıcı</button></div></div>
+      <div class="row"><div class="t">Parklarda yürüyen insanlar</div><label class="sw"><input type="checkbox" id="parkPeople"><i></i></label></div>
+      <div class="row"><div class="t">Pilde hareketi durdur<small>Dizüstüde pil tasarrufu sağlar</small></div><label class="sw"><input type="checkbox" id="pauseOnBattery"><i></i></label></div>
+      <div class="row"><div class="t">Kilit ekranında da göster<small>Resim, hareket ve daha az bulanıklık</small></div><label class="sw"><input type="checkbox" id="lockScreen"><i></i></label></div>
+    </section>
+
+    <section>
+      <h2>Gün ve hava</h2>
+      <p class="lead">Işık ve hava durumu. Değişiklik <i>anında</i> uygulanır.</p>
+      <div class="row" style="padding-top:0"><div class="t">Gerçek güneşi izle<small id="sunNote">Gün doğumu ve batımına göre ışık değişir</small></div><label class="sw"><input type="checkbox" id="timeOfDay"><i></i></label></div>
+      <div class="sky" id="sky"></div>
+      <div class="rule"></div>
+      <div class="row" style="padding-top:0"><div class="t">Hava durumu</div>
+        <div class="seg" id="wxMode"><button data-v="auto">Otomatik</button><button data-v="manual">Elle</button><button data-v="off">Kapalı</button></div></div>
+      <div class="wx" id="wx"></div>
+      <details style="margin-top:12px"><summary>Konum</summary>
+        <div class="fld" style="margin-top:8px"><input type="number" step="0.001" id="lat" style="width:112px" aria-label="Enlem"><input type="number" step="0.001" id="lon" style="width:112px" aria-label="Boylam"></div></details>
+    </section>
+  </div>
+
+  <div class="desk two">
+    <section>
+      <h2>Yapılar</h2>
+      <p class="lead">Haritada yer alsın istediklerini seç.</p>
+      <div class="lm" id="lm"></div>
+    </section>
+    <section>
+      <h2>Ne istersin?</h2>
+      <p class="lead">Kendi cümlenle anlat, ayarlara çevireyim.</p>
+      <textarea id="prompt" placeholder="Örneğin: Sakin, çok yeşil bir mahalle olsun. Az araba, sonbahar renkleri, hep gün batımı."></textarea>
+      <div class="fld" style="margin-top:10px"><button class="btn go" id="btnPrompt">Ayarlara çevir</button><span class="lead" style="margin:0" id="pStat"></span></div>
+      <div class="out" id="pRes"></div>
+    </section>
+    <section>
+      <h2>Render</h2>
+      <p class="lead">Her hava durumu, günün tüm saatleri için ayrı çekilir.</p>
+      <div class="wx" id="wset" style="margin-top:0"></div>
+      <div class="row" style="margin-top:8px"><div class="t">Kalite</div>
+        <div class="seg" id="quality"><button data-v="draft">Taslak</button><button data-v="normal">Normal</button><button data-v="high">Yüksek</button></div></div>
+      <div class="est" id="estimate"></div>
+      <div class="lead" style="margin:0">Render düşük öncelikte çalışır, masaüstü akıcı kalır.</div>
+    </section>
+  </div>
+
+  <div class="desk" style="margin-top:14px;grid-template-columns:1fr 1fr">
+    <section>
+      <h2>Hazır ayarlar</h2>
+      <p class="lead">Tek tıkla başlangıç noktası seç.</p>
+      <div class="pre" id="presets"></div>
+    </section>
+    <section>
+      <h2>Profillerim</h2>
+      <p class="lead">Beğendiğin ayarları adlandırıp sakla.</p>
+      <div class="prof"><input type="text" id="pName" placeholder="Profil adı" style="width:160px"><button class="btn small" id="pSave">Kaydet</button>
+        <select id="pList" style="min-width:130px"></select><button class="btn small" id="pLoad">Yükle</button><button class="btn small stop" id="pDel">Sil</button></div>
+      <div class="row" style="margin-top:8px"><div class="t"><button class="btn small" id="btnReset">Varsayılana dön</button></div></div>
+      <details><summary>Render kaydı</summary><pre id="log"></pre></details>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let P = {}, ST = {job:{status:'idle'}}, busyPrev = false, lastDone = 0, saveT = 0, liveT = 0;
+const api = async (p, b) => { const r = await fetch('/api/' + p, b === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(b)}); return r.json(); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtT = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return h ? `${h} sa ${m} dk` : m ? `${m} dk ${s%60} sn` : `${s} sn`; };
+function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
+
+const IC = {
+  clear:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
+  cloudy:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z"/>',
+  rain:'<path d="M7 14h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 5.5 4.3 4.3 0 0 0 7 14z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+  snow:'<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/><path d="M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
+  wind:'<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>',
+  mosque:'<path d="M5 20v-6a7 7 0 0 1 14 0v6zM12 7V4M3 20V9M21 20V9"/>',
+  stadium:'<ellipse cx="12" cy="12" rx="9" ry="5.5"/><ellipse cx="12" cy="12" rx="4.5" ry="2.4"/>',
+  lake:'<path d="M3 10c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>',
+  fair:'<circle cx="12" cy="11" r="7"/><path d="M12 4v14M5 11h14M7 6l10 10M17 6 7 16M8 21l4-3 4 3"/>',
+  mall:'<path d="M4 20V8l8-4 8 4v12zM9 20v-5h6v5M8 11h2M14 11h2"/>',
+  market:'<path d="M3 9 5 4h14l2 5zM5 9v11h14V9M10 20v-6h4v6"/>',
+  school:'<path d="M3 20h18M5 20V9l7-4 7 4v11M12 5V2l3 1M9 20v-5h6v5"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+const LM = {mosque:'Camiler', stadium:'Stadyum', lake:'Göl parkı', fair:'Lunapark', mall:'AVM', market:'Market', school:'Okul'};
+const WN = {clear:'Güneşli', cloudy:'Bulutlu', rain:'Yağmur', snow:'Kar', wind:'Rüzgâr'};
+const PHN = {sunrise:'Gün doğumu', morning:'Sabah', noon:'Öğle', afternoon:'İkindi', sunset:'Gün batımı', night:'Gece'};
+const SEASON = {spring:['İlkbahar',['#7bc96f','#f2a7c3','#4aa545']], summer:['Yaz',['#2f7d32','#4aa545','#8bc34a']], autumn:['Sonbahar',['#d9822b','#b5471f','#e8b93c']], winter:['Kış',['#6b5a4a','#cfd6df','#9aa5b6']]};
+
+/* ---- fader: işaretçi ve klavye ile kullanılan dikey sürgü ---- */
+function fader(host, k, label, hint, color, max){
+  const d = document.createElement('div'); d.className = 'fader';
+  d.innerHTML = `<div class="num" id="n_${k}">0</div>
+    <div class="track" id="t_${k}" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" style="--c:${color}">
+      <div class="groove"></div><div class="fill"></div><div class="cap"></div>
+    </div><div class="lab">${label}<small>${hint}</small></div>`;
+  host.appendChild(d);
+  const tr = d.querySelector('.track');
+  for (let i = 0; i <= 4; i++) { const y = 6 + (170 - 12) * i / 4; tr.insertAdjacentHTML('beforeend', `<i class="tick" style="top:${y}px"></i><i class="tick r" style="top:${y}px"></i>`); }
+  const set = (v, commit) => { v = Math.max(0, Math.min(max, Math.round(v))); P[k] = v; draw(k); if (commit) queueSave(LIVE.includes(k)); };
+  const fromY = e => { const r = tr.getBoundingClientRect(); return (1 - (e.clientY - r.top - 6) / (r.height - 12)) * max; };
+  tr.onpointerdown = e => { tr.setPointerCapture(e.pointerId); set(fromY(e), true); tr.onpointermove = ev => set(fromY(ev), true); };
+  tr.onpointerup = () => { tr.onpointermove = null; };
+  tr.onkeydown = e => { const s = e.shiftKey ? 10 : 1, m = {ArrowUp:s, ArrowRight:s, ArrowDown:-s, ArrowLeft:-s, PageUp:10, PageDown:-10}[e.key]; if (m) { e.preventDefault(); set(P[k] + m * (max / 100 > 1 ? 2 : 1), true); } };
+}
+const LIVE = ['cars', 'people', 'speed'], MAXV = {};
+function draw(k){
+  const tr = $('#t_' + k), max = +tr.getAttribute('aria-valuemax'), f = P[k] / max, h = 158;
+  tr.querySelector('.fill').style.height = (f * h) + 'px';
+  tr.querySelector('.cap').style.top = (6 + h * (1 - f)) + 'px';
+  tr.setAttribute('aria-valuenow', P[k]); $('#n_' + k).textContent = P[k];
+}
+
+/* ---- güneş yayı ---- */
+const ARC = {sunrise:.04, morning:.27, noon:.5, afternoon:.73, sunset:.96};
+function pt(t){ const a = Math.PI * (1 - t); return [150 + 128 * Math.cos(a), 128 - 118 * Math.sin(a)]; }
+function nowPhase(){ const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 5 || h >= 21 ? 'night' : h < 8.5 ? 'sunrise' : h < 11.5 ? 'morning' : h < 15 ? 'noon' : h < 18 ? 'afternoon' : 'sunset'; }
+function drawSky(){
+  const cur = P.timeOfDay ? nowPhase() : P.fixedPhase, night = cur === 'night';
+  const [x0, y0] = pt(0), [x1, y1] = pt(1);
+  let s = `<svg viewBox="0 0 300 178"><path class="arc" d="M${x0} ${y0} A128 118 0 0 1 ${x1} ${y1}"/>`;
+  for (const [k, t] of Object.entries(ARC)) { const [x, y] = pt(t); s += `<g class="ph ${cur === k ? 'on' : ''}" data-k="${k}"><circle cx="${x}" cy="${y}" r="7"/><text x="${x}" y="${y + 21}">${PHN[k]}</text></g>`; }
+  s += `<g class="ph ${night ? 'on' : ''}" data-k="night"><circle cx="150" cy="150" r="9"/><path d="M153 146a5 5 0 1 0 0 8 6 6 0 0 1 0-8z" fill="#5b667a" stroke="none" transform="translate(-3 0)"/><text x="150" y="171">Gece</text></g>`;
+  const [sx, sy] = night ? [150, 150] : pt(ARC[cur] ?? .5);
+  s += `<g class="sun" style="transform:translate(${sx}px,${sy}px)"><circle r="${night ? 0 : 11}" fill="#f0b429" stroke="#121a2b" stroke-width="1.5"/></g>`;
+  s += `<text class="cap" x="150" y="96">${P.timeOfDay ? 'Güneşi izliyor' : 'Sabit: ' + PHN[cur].toLowerCase()}</text></svg>`;
+  $('#sky').innerHTML = s;
+}
+$('#sky').onclick = e => { const g = e.target.closest('.ph'); if (!g) return; P.timeOfDay = false; P.fixedPhase = g.dataset.k; paint(); queueSave(true); };
+
+/* ---- hava ---- */
+function drawWx(){
+  const mode = P.weather === 'auto' ? 'auto' : P.weather === 'off' ? 'off' : 'manual';
+  document.querySelectorAll('#wxMode button').forEach(b => b.classList.toggle('on', b.dataset.v === mode));
+  $('#wx').className = 'wx' + (mode === 'manual' ? '' : ' dim');
+  $('#wx').innerHTML = Object.entries(WN).map(([k, v]) => `<div class="tile ${P.weather === k ? 'on' : ''}" data-k="${k}">${ico(k)}${v}</div>`).join('');
+}
+$('#wx').onclick = e => { const t = e.target.closest('.tile'); if (!t) return; P.weather = t.dataset.k; drawWx(); queueSave(true); };
+$('#wxMode').onclick = e => { const b = e.target.closest('button'); if (!b) return; P.weather = b.dataset.v === 'manual' ? (['auto','off'].includes(P.weather) ? 'clear' : P.weather) : b.dataset.v; drawWx(); queueSave(true); };
+
+/* ---- genel ---- */
+function build(){
+  fader($('#fCity'), 'green', 'Yeşillik', 'park, ağaç', 'var(--park)', 100);
+  fader($('#fCity'), 'houses', 'Evler', 'villa mahalleleri', 'var(--home)', 100);
+  fader($('#fCity'), 'buildings', 'Binalar', 'şehir merkezi', 'var(--shop)', 100);
+  fader($('#fCity'), 'height', 'Gökdelen', 'kule boyu', 'var(--civic)', 100);
+  fader($('#fLive'), 'cars', 'Araba', 'trafikteki', 'var(--flow)', 120);
+  fader($('#fLive'), 'people', 'İnsan', 'yürüyen', 'var(--flow)', 150);
+  fader($('#fLive'), 'speed', 'Hız', 'hareket temposu', 'var(--flow)', 100);
+  $('#seasons').innerHTML = Object.entries(SEASON).map(([k, [n, c]]) => `<button class="season" data-k="${k}"><span class="dots">${c.map(x => `<i style="background:${x}"></i>`).join('')}</span>${n}</button>`).join('');
+  $('#seasons').onclick = e => { const b = e.target.closest('.season'); if (!b) return; P.season = b.dataset.k; paint(); queueSave(false); };
+  $('#lm').innerHTML = Object.entries(LM).map(([k, v]) => `<div class="tile" data-k="${k}">${ico(k)}${v}</div>`).join('');
+  $('#lm').onclick = e => { const t = e.target.closest('.tile'); if (!t) return; P.landmarks[t.dataset.k] = !P.landmarks[t.dataset.k]; paint(); queueSave(false); };
+  $('#wset').innerHTML = Object.entries(WN).map(([k, v]) => `<div class="tile ${k === 'clear' ? 'lock' : ''}" data-k="${k}" ${k === 'clear' ? 'title="Her zaman dahil"' : ''}>${ico(k)}${v}</div>`).join('');
+  $('#wset').onclick = e => { const t = e.target.closest('.tile'); if (!t || t.dataset.k === 'clear') return; const s = new Set(P.renderWeathers); s.has(t.dataset.k) ? s.delete(t.dataset.k) : s.add(t.dataset.k); P.renderWeathers = Object.keys(WN).filter(k => s.has(k) || k === 'clear'); paint(); queueSave(null); };
+  $('#motion').onclick = e => { const b = e.target.closest('button'); if (!b) return; P.motion = b.dataset.v; paint(); queueSave(true); };
+  $('#quality').onclick = e => { const b = e.target.closest('button'); if (!b) return; P.quality = b.dataset.v; paint(); queueSave(null); };
+  for (const id of ['parkPeople', 'pauseOnBattery', 'timeOfDay', 'lockScreen']) $('#' + id).onchange = e => { P[id] = e.target.checked; paint(); queueSave(true); };
+  for (const id of ['lat', 'lon']) $('#' + id).onchange = e => { P[id] = +e.target.value; queueSave(true); };
+  $('#seed').onchange = e => { P.seed = Math.max(1, Math.min(99999, +e.target.value || 7)); queueSave(false); };
+  $('#dice').onclick = () => { P.seed = 1 + Math.floor(Math.random() * 99998); $('#seed').value = P.seed; queueSave(false); };
+  $('#presets').onclick = async e => { const b = e.target.closest('button'); if (!b) return; Object.assign(P, ST.presets[b.dataset.k]); paint(); await save(false); toast('“' + b.dataset.k + '” uygulandı'); };
+  $('#btnPrev').onclick = preview; $('#btnRender').onclick = render; $('#btnCancel').onclick = () => api('cancel', {});
+  $('#btnPrompt').onclick = ask;
+  $('#btnReset').onclick = async () => { if (!confirm('Tüm ayarlar varsayılana dönsün mü?')) return; await api('reset', {}); await load(); await api('live', {}); };
+  $('#pSave').onclick = async () => { const n = $('#pName').value.trim(); if (!n) return toast('Önce profile bir ad ver'); const r = await api('profile/save', {name:n}); ST.profiles = r.profiles; profiles(); toast('Profil kaydedildi'); };
+  $('#pLoad').onclick = async () => { const n = $('#pList').value; if (!n) return; await api('profile/load', {name:n}); await load(); toast('Profil yüklendi'); };
+  $('#pDel').onclick = async () => { const n = $('#pList').value; if (!n || !confirm(`“${n}” profili silinsin mi?`)) return; const r = await api('profile/delete', {name:n}); ST.profiles = r.profiles; profiles(); };
+}
+const profiles = () => { $('#pList').innerHTML = (ST.profiles || []).map(n => `<option>${esc(n)}</option>`).join('') || '<option value="">Henüz profil yok</option>'; };
+
+function paint(){
+  for (const k of ['green', 'houses', 'buildings', 'height', 'cars', 'people', 'speed']) draw(k);
+  document.querySelectorAll('#lm .tile').forEach(t => t.classList.toggle('on', !!P.landmarks[t.dataset.k]));
+  document.querySelectorAll('#wset .tile').forEach(t => t.classList.toggle('on', P.renderWeathers.includes(t.dataset.k)));
+  document.querySelectorAll('#seasons .season').forEach(b => b.classList.toggle('on', b.dataset.k === P.season));
+  document.querySelectorAll('#motion button').forEach(b => b.classList.toggle('on', b.dataset.v === P.motion));
+  document.querySelectorAll('#quality button').forEach(b => b.classList.toggle('on', b.dataset.v === P.quality));
+  for (const id of ['parkPeople', 'pauseOnBattery', 'timeOfDay', 'lockScreen']) $('#' + id).checked = !!P[id];
+  for (const id of ['lat', 'lon']) $('#' + id).value = P[id];
+  $('#seed').value = P.seed; drawSky(); drawWx(); estimate();
+}
+async function estimate(){
+  const e = await api('estimate?w=' + P.renderWeathers.join(',') + '&q=' + P.quality);
+  $('#estimate').innerHTML = `<b>${e.images}</b> görüntü, yaklaşık <b>${fmtT(e.seconds)}</b>` + (P.timeOfDay ? '' : ' (sabit saat, tek görüntü seti)');
+}
+function queueSave(live){ clearTimeout(saveT); saveT = setTimeout(() => save(live), 350); }
+async function save(live){
+  const r = await api('params', {params:P}); P = r.params; ST.dirty = r.dirty; dirty();
+  if (live === true) { clearTimeout(liveT); liveT = setTimeout(() => api('live', {}).then(() => toast('Canlı ayarlar uygulandı')), 700); }
+  else estimate();
+}
+const dirty = () => $('#dirty').classList.toggle('on', !!ST.dirty);
+
+async function preview(){
+  if (ST.job.status === 'running') return toast('Başka bir iş sürüyor');
+  $('#hero').classList.add('busy'); busyPrev = true;
+  await api('preview', {phase:$('#pvPhase').value, weather:$('#pvWeather').value}); poll();
+}
+async function render(){
+  const e = await api('estimate?w=' + P.renderWeathers.join(',') + '&q=' + P.quality);
+  if (!confirm(`${e.images} görüntü render edilecek, yaklaşık ${fmtT(e.seconds)} sürer.\nBitince duvar kağıdı kendiliğinden güncellenir. Başlansın mı?`)) return;
+  const r = await api('render', {weathers:P.renderWeathers, quality:P.quality});
+  if (!r.started) toast('Başka bir iş sürüyor'); poll();
+}
+async function ask(){
+  const t = $('#prompt').value.trim(); if (!t) return toast('Önce ne istediğini yaz');
+  $('#pStat').textContent = 'Yorumlanıyor…'; $('#btnPrompt').disabled = true;
+  const r = await api('prompt', {text:t}); $('#btnPrompt').disabled = false;
+  $('#pStat').textContent = r.ai ? 'Yapay zekâ yorumladı' : 'Anahtar kelimelerle yorumlandı';
+  const N = {green:'Yeşillik', houses:'Evler', buildings:'Binalar', height:'Gökdelen', cars:'Araba', people:'İnsan', speed:'Hız', season:'Mevsim', weather:'Hava', timeOfDay:'Güneşi izle', fixedPhase:'Saat', seed:'Şehir numarası', parkPeople:'Park insanları', landmarks:'Yapılar'};
+  const V = (k, v) => k === 'season' ? SEASON[v]?.[0] : k === 'fixedPhase' ? PHN[v] : k === 'weather' ? ({auto:'otomatik', off:'kapalı', ...WN})[v] : typeof v === 'boolean' ? (v ? 'açık' : 'kapalı') : typeof v === 'object' ? 'güncellendi' : v;
+  const ch = Object.entries(r.params).map(([k, v]) => `<span class="c">${N[k] || k}: ${V(k, v)}</span>`).join('');
+  $('#pRes').innerHTML = (ch || '<span class="u">Ayarlarda değişiklik gerekmedi.</span>') + (r.notes ? `<div>${esc(r.notes)}</div>` : '') + (r.unsupported?.length ? `<div class="u">Yapılamayanlar: ${r.unsupported.map(esc).join(', ')}</div>` : '');
+  if (Object.keys(r.params).length) { Object.assign(P, r.params); paint(); await save(true); toast('Ayarlar uygulandı. Sonucu görmek için önizleme al.'); }
+}
+
+async function poll(){
+  const s = await api('state'); ST.job = s.job; ST.installed = s.installed; ST.dirty = s.dirty; dirty();
+  const j = s.job, run = j.status === 'running';
+  $('#lamp').className = 'lamp ' + (run ? 'run' : j.status === 'done' ? 'ok' : j.status === 'error' ? 'err' : '');
+  $('#stText').textContent = run ? `${j.kind === 'render' ? 'Render' : 'Önizleme'}: ${j.label}` : j.status === 'error' ? 'Hata oluştu' : j.status === 'done' ? j.label : 'Hazır';
+  $('#btnCancel').style.display = run ? '' : 'none'; $('#btnRender').disabled = $('#btnPrev').disabled = run;
+  $('#bar').style.width = (run && j.total ? Math.min(99, j.step / j.total * 100) : j.status === 'done' ? 100 : 0) + '%';
+  $('#mLeft').textContent = run ? `Adım ${j.step + 1} / ${j.total}` : (s.installed.time ? 'Son render: ' + new Date(s.installed.time * 1000).toLocaleString('tr-TR') : '');
+  $('#mRight').textContent = run && j.kind === 'render' ? `Geçen ${fmtT(j.elapsed)}, kalan yaklaşık ${fmtT(j.eta)}` : '';
+  const er = $('#err'); er.style.display = j.status === 'error' ? 'block' : 'none'; er.textContent = j.error;
+  if (!run && busyPrev) { busyPrev = false; $('#hero').classList.remove('busy'); }
+  if (j.status === 'done' && j.kind === 'preview' && j.done_at !== lastDone) { lastDone = j.done_at; const im = $('#img'); im.src = '/preview.jpg?' + j.done_at; im.hidden = false; $('#empty').style.display = 'none'; }
+  if (j.status === 'done' && j.kind === 'render' && j.done_at !== lastDone) { lastDone = j.done_at; toast('Render bitti, duvar kağıdı güncellendi'); }
+  if (run || busyPrev) setTimeout(poll, 1500);
+  if ($('details:has(#log)').open) { const t = await api('log'); $('#log').textContent = t.log; }
+}
+async function load(){
+  const s = await api('state'); ST = s; P = s.params; paint(); profiles(); dirty();
+  $('#presets').innerHTML = Object.keys(s.presets).map(k => `<button data-k="${esc(k)}">${esc(k)}</button>`).join('');
+  poll();
+}
+build(); load();
+setInterval(() => { if (ST.job && ST.job.status !== 'running') poll(); }, 8000);
+</script>
+</body>
+</html>

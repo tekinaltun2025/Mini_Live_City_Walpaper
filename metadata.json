@@ -1,0 +1,13 @@
+{
+  "uuid": "minicity@tekinaltun",
+  "name": "Mini City Wallpaper",
+  "description": "Animated mini city layer over a static wallpaper",
+  "shell-version": [
+    "50"
+  ],
+  "version": 1,
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "tickMs": 200,
+  "cars": 36,
+  "people": 40,
+  "speed": [1.5, 3],
+  "pedSpeed": [0.3, 0.7],
+  "pauseOnBattery": true,
+  "weather": "auto",
+  "timeOfDay": true,
+  "fixedPhase": "noon",
+  "parkPeople": true,
+  "lockScreen": true,
+  "lat": 41.008,
+  "lon": 28.978
+}
