@@ -137,6 +137,12 @@ studio/                                               Mini City Studio (server.p
 docs/img/                                             screenshots
 ```
 
+## ⭐ Support the project
+
+If this project saved you time, a **star** helps other people find it. It takes one click, and it is the clearest signal I get that this is worth maintaining.
+
+[![GitHub stars](https://img.shields.io/github/stars/tekinaltun2025/Mini_Live_City_Walpaper?style=social)](https://github.com/tekinaltun2025/Mini_Live_City_Walpaper/stargazers)
+
 ## License
 
 No license has been chosen yet. Until one is added, all rights are reserved by the author.
