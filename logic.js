@@ -8,10 +8,17 @@ import Cogl from 'gi://Cogl';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const DEF = {lockBlur: 0.25, timeOfDay: true, fixedPhase: 'noon', parkPeople: true, weather: 'auto', weatherMin: 20, fxRain: 110, fxSnow: 150, lat: 41.008, lon: 28.978, lockScreen: true, tickMs: 100, cars: 36, people: 40, pedSpeed: [0.3, 0.7], speed: [1.5, 3], carLen: 8, carWid: 4, pauseOnBattery: true};
-const COLORS = ['#e53935', '#fdd835', '#1e88e5', '#fafafa', '#43a047', '#fb8c00'];
-const KIND = {1: 'sedan', 1.2: 'suv', 1.7: 'bus'};
-const PNG = '/minicity@tekinaltun/city.png';
+const DEF = {lockBlur: 0.25, timeOfDay: true, fixedPhase: 'noon', parkPeople: true, weather: 'auto', weatherMin: 20, fxRain: 110, fxSnow: 150, lat: 41.008, lon: 28.978, lockScreen: true, tickMs: 100, cars: 54, people: 60, pedSpeed: [0.3, 0.7], speed: [1.5, 3], carLen: 8, carWid: 4, pauseOnBattery: true};
+// tür: [ağırlık, yarı boy (birim), renk ağırlıkları]. Boya sırası: beyaz, siyah, gri, gümüş, mavi, kırmızı, bej, yeşil
+const PAINT = [28, 20, 18, 13, 8, 7, 3, 3];
+const KIND = {sedan: [27, 2.5, PAINT], hatch: [24, 2.2, PAINT], suv: [20, 2.5, PAINT], taxi: [9, 2.5, [6, 2, 1]], van: [6, 2.8, [5, 3, 2]],
+    minibus: [3, 2.8, [2, 1, 1]], bus: [4, 6.4, [1, 1, 1]], truck: [3, 3.1, [3, 1, 1]], moto: [4, 1.3, [2, 1, 1]]};
+const NPED = 16, NODE = 14;   // insan görünümü sayısı; kavşak yarıçapı (yaya geçidi dahil)
+// Hız birimi/100 ms: sollama yok, fren ivmesi BRK/2, dönüşte ve düz geçişte üst hız
+const BRK = 0.08, ACC = 0.035, VTURN = 0.65, VCROSS = 1.25;
+const pick = (w, u) => { let s = u * w.reduce((a, b) => a + b), i = 0; while (i < w.length - 1 && (s -= w[i]) >= 0) i++; return i; };
+const DIR = '/minicity@tekinaltun/', PNG = `${DIR}city.png`;
+const LOCK = `${GLib.get_user_config_dir()}/minicity-kilit.json`;   // kilit ekranının eklentiden önceki görseli
 // Gerçek güneş doğuş/batış saatleri (SunCalc algoritması, internet gerekmez).
 const RAD = Math.PI / 180, DAYMS = 86400000, J1970 = 2440588, J2000 = 2451545;
 function sunTimes(date, lat, lng) {
@@ -66,42 +73,51 @@ export class Impl {
         Main.layoutManager._backgroundGroup.add_child(this._layer);
 
         this._cars = [];
-        const {adj, nodes} = this._city;
-        const LF = [1, 1, 1.2, 1.7], PCOL = ['#222222', '#c0392b', '#2980b9', '#f1c40f', '#ecf0f1', '#8e44ad', '#27ae60'];
+        const {adj, nodes} = this._city, kinds = Object.keys(KIND);
+        this._nod = nodes.map(() => ({key: -1, n: 0}));   // kavşak kilidi: aynı anda tek geçiş yönü
+        this._edg = new Map();                            // yön başına şerit: en arkadaki araç
+        adj.forEach((l, a) => l.forEach(b => this._edg.set(a * 1000 + b, {last: null})));
         const total = this._cfg.cars + this._cfg.people;
         for (let i = 0; i < total; i++) {
-            const ped = i >= this._cfg.cars;
-            const from = Math.floor(Math.random() * nodes.length);
-            const to = adj[from][Math.floor(Math.random() * adj[from].length)];
-            const [lo, hi] = ped ? this._cfg.pedSpeed : this._cfg.speed;
-            const lane = ped ? (Math.random() < 0.5 ? 1 : -1) * (this._city.meta.plane || 18.5) : this._city.meta.lane;
-            const lf = LF[i % LF.length];
-            const car = {from, to, pos: 0, len: 1, dx: 0, dy: 0, w: 0, h: 0, ped, lane, lf, speed: lo + Math.random() * (hi - lo),
-                kind: ped ? 'ped' : KIND[lf], col: ped ? (i - this._cfg.cars) % 7 : i % 6, d: 0, f: 0, sig: '',
-                a: new Clutter.Actor({reactive: false})};
-            if (ped) car.b = new Clutter.Actor({reactive: false});
-            this._aim(car);
-            car.pos = Math.random() * car.len;
-            this._carsG.add_child(car.a);
-            if (car.b) { this._carsG.add_child(car.b); car.b.visible = false; }
-            this._cars.push(car);
+            const ped = i >= this._cfg.cars, [lo, hi] = ped ? this._cfg.pedSpeed : this._cfg.speed;
+            const c = {ped, v: 0, vm: lo + Math.random() * (hi - lo), d: 0, f: 0, r0: 0, beg: 0, hold: null, a: new Clutter.Actor({reactive: false})};
+            if (ped) this._pedInit(c, i - this._cfg.cars, (Math.random() < 0.5 ? 1 : -1) * ((this._city.meta.plane || 18.5) + Math.random() * 2 - 1));
+            else {
+                c.kind = kinds[pick(kinds.map(k => KIND[k][0]), (i + Math.random()) / this._cfg.cars)];
+                c.hl = KIND[c.kind][1]; c.col = pick(KIND[c.kind][2], (i * 0.618 + 0.3) % 1); c.lane = this._city.meta.lane;
+            }
+            for (let t = 0; t < 40; t++) {   // boş yer: şeritte son aracın arkası
+                c.from = Math.floor(Math.random() * nodes.length);
+                c.to = adj[c.from][Math.floor(Math.random() * adj[c.from].length)];
+                this._aim(c);
+                const l = c.e.last;
+                c.pos = !ped && l ? l.pos - l.hl - c.hl - 6 - Math.random() * 20 : 24 + Math.random() * (c.len - 48);
+                if (c.pos > 23) break;
+            }
+            if (c.pos < 23) continue;
+            if (!ped) { c.lead = c.e.last; c.e.last = c; }
+            this._where(c);
+            this._carsG.add_child(c.a);
+            this._cars.push(c);
         }
 
         let pc = 0;
         for (const p of (this._cfg.parkPeople === false ? [] : (this._city.parks || []))) {
-            const n = Math.min(5, Math.max(2, Math.round((p.w + p.h) / 70)));
+            const n = p.crowd || Math.min(7, Math.max(3, Math.round((p.w + p.h) / 47)));
             for (let j = 0; j < n; j++) {
-                const ins = 8 + (j % 2) * 7, [lo, hi] = this._cfg.pedSpeed;
+                const ins = p.k === 'plaza' && !p.mall ? 16 + Math.random() * 10 : 8 + (j % 2) * 7 + Math.random() * 2 - 1, [lo, hi] = this._cfg.pedSpeed;
                 const x0 = p.x + ins, y0 = p.y + ins, x1 = p.x + p.w - ins, y1 = p.y + p.h - ins;
-                const c = {ring: {x0, y0, x1, y1, per: 2 * ((x1 - x0) + (y1 - y0))}, rev: j % 3 === 1, ped: true, kind: 'ped', col: pc++ % 7,
-                    d: 0, f: 0, sig: '', w: 0, h: 0, x: x0, y: y0, pos: 0, len: 1, speed: lo + Math.random() * (hi - lo), a: new Clutter.Actor({reactive: false})};
+                const c = {ring: {x0, y0, x1, y1, per: 2 * ((x1 - x0) + (y1 - y0))}, rev: j % 3 === 1, ped: true, d: 0, f: 0, x: x0, y: y0,
+                    vm: lo + Math.random() * (hi - lo), a: new Clutter.Actor({reactive: false})};
+                this._pedInit(c, pc++, 0);
                 c.s = Math.random() * c.ring.per;
-                c.b = new Clutter.Actor({reactive: false});
-                this._ring(c); this._size(c);
-                this._carsG.add_child(c.a); this._carsG.add_child(c.b); c.b.visible = false;
+                this._ring(c);
+                this._carsG.add_child(c.a);
                 this._cars.push(c);
             }
         }
+
+        this._fairInit();
 
         const sync = () => this._sync();
         const replace = () => { this._place(); this._sync(); };
@@ -117,45 +133,53 @@ export class Impl {
         this._nid = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 60, () => { this._phase(); return GLib.SOURCE_CONTINUE; });
         this._fetchWeather();
         Main.screenShield?.connectObject('active-changed', () => { if (!Main.screenShield.active) this._lockDetach(); this._lockWatch(); this._sync(); }, this);
+        this._lockWatch();   // kilitlenirken yeniden başlatıldıysa 'active-changed' kaçmıştır
         this._wid = this._cfg.weather === 'auto' ? GLib.timeout_add_seconds(GLib.PRIORITY_LOW, Math.max(5, this._cfg.weatherMin) * 60, () => { this._fetchWeather(); return GLib.SOURCE_CONTINUE; }) : 0;
         this._sync();
         console.log(`minicity: cars=${this._cfg.cars} people=${this._cfg.people} tick=${this._cfg.tickMs}ms`);
     }
 
-    _aim(c) {
-        const [fx, fy] = this._city.nodes[c.from], [tx, ty] = this._city.nodes[c.to];
-        c.len = Math.abs(tx - fx) + Math.abs(ty - fy);
-        c.dx = Math.sign(tx - fx);
-        c.dy = Math.sign(ty - fy);
-        c.d = c.dx === 1 ? 0 : c.dy === 1 ? 1 : c.dx === -1 ? 2 : 3;
-        this._size(c);
+    _pedInit(c, i, lane) {
+        c.col = (i * 7 + 3) % NPED; c.lane = lane; c.wait = 0; c.ph = Math.random() * 6.28; c.g = 0;
     }
 
-    _size(c) {
-        const k = this._k || 1;
-        c.w = c.h = Math.max(8, Math.round((c.ped ? 24 : 32) * k));
-        c.a.set_size(c.w, c.h);
-        if (c.b) c.b.set_size(c.w, c.h);
-        this._skin(c);
+    // Kenar ve bir sonraki dönüş. Şerit çizgileri köşede kesişir: kesişme bu kenarda pos=end, sonrakinde pos=beg.
+    _aim(c) {
+        const {nodes, adj} = this._city, [fx, fy] = nodes[c.from], [tx, ty] = nodes[c.to], o = adj[c.to];
+        c.fx = fx; c.fy = fy;
+        c.len = Math.abs(tx - fx) + Math.abs(ty - fy);
+        c.dx = Math.sign(tx - fx); c.dy = Math.sign(ty - fy);
+        do c.nxt = o[Math.floor(Math.random() * o.length)]; while (c.nxt === c.from && o.length > 1);
+        c.ex = Math.sign(nodes[c.nxt][0] - tx); c.ey = Math.sign(nodes[c.nxt][1] - ty);
+        c.cut = (c.dx * c.ey - c.dy * c.ex) * c.lane;   // sağa dönüş +, sola -, düz 0
+        c.end = c.len - c.cut;
+        c.r1 = !c.cut ? 0 : c.ped ? 1.5 : c.cut > 0 ? 6 : 9;
+        c.e = this._edg.get(c.from * 1000 + c.to); c.ne = this._edg.get(c.to * 1000 + c.nxt);
     }
 
     // Sprite'lar bir kez Clutter.Image içeriğine yüklenir; aktörler yalnızca içeriği paylaşır (St CSS boyama maliyeti yok).
-    _img(name) {
+    // Dosya n karelik yatay şerittir; kare dizisi döner.
+    _img(name, n = 1) {
         if (!this._imgs) this._imgs = new Map();
         let im = this._imgs.get(name);
         if (im !== undefined) return im;
         try {
-            const pb = GdkPixbuf.Pixbuf.new_from_file(`${this.path}/sprites/${name}.png`);
-            const n = pb.get_n_channels(), w = pb.get_width(), h = pb.get_height(), rs = pb.get_rowstride(), src = pb.get_pixels();
-            const dst = new Uint8Array(w * h * 4);
-            for (let y = 0; y < h; y++)
-                for (let x = 0; x < w; x++) {
-                    const si = y * rs + x * n, di = (y * w + x) * 4, a = n === 4 ? src[si + 3] : 255;
-                    dst[di] = src[si] * a / 255 | 0; dst[di + 1] = src[si + 1] * a / 255 | 0; dst[di + 2] = src[si + 2] * a / 255 | 0; dst[di + 3] = a;
-                }
-            im = new St.ImageContent({preferred_width: w, preferred_height: h});
+            const pb = GdkPixbuf.Pixbuf.new_from_file(`${this.path}/${name.startsWith('fair/') ? name : 'sprites/' + name}.png`);
+            const ch = pb.get_n_channels(), w = pb.get_width() / n, h = pb.get_height(), rs = pb.get_rowstride(), src = pb.get_pixels();
             const ctx = global.stage.context.get_backend().get_cogl_context();
-            im.set_data(ctx, dst, Cogl.PixelFormat.RGBA_8888_PRE, w, h, w * 4);
+            im = [];
+            im.w = w; im.h = h;
+            for (let i = 0; i < n; i++) {
+                const dst = new Uint8Array(w * h * 4);
+                for (let y = 0; y < h; y++)
+                    for (let x = 0; x < w; x++) {
+                        const si = y * rs + (i * w + x) * ch, di = (y * w + x) * 4, a = ch === 4 ? src[si + 3] : 255;
+                        if (!a) continue;
+                        dst[di] = src[si] * a / 255 | 0; dst[di + 1] = src[si + 1] * a / 255 | 0; dst[di + 2] = src[si + 2] * a / 255 | 0; dst[di + 3] = a;
+                    }
+                im[i] = new St.ImageContent({preferred_width: w, preferred_height: h});
+                im[i].set_data(ctx, dst, Cogl.PixelFormat.RGBA_8888_PRE, w, h, w * 4);
+            }
         } catch (e) {
             console.warn(`minicity: sprite ${name}: ${e.message}`);
             im = null;
@@ -164,63 +188,161 @@ export class Impl {
         return im;
     }
 
+    // Işığa ve havaya göre şerit seçer: lit güneşte, dim bina gölgesinde. Eksik dosyada noon kullanılır.
     _skin(c) {
-        const t = this._night ? 'night' : 'day';
-        const base = c.ped ? `ped_${c.col}_${c.d}` : `car_${c.kind}_${c.col}_${c.d}`;
-        const sig = `${base}_${t}@${c.w}`;
-        if (sig === c.sig) return;
-        c.sig = sig;
-        if (c.ped) { c.a.set_content(this._img(`${base}_0_${t}`)); c.b.set_content(this._img(`${base}_1_${t}`)); }
-        else c.a.set_content(this._img(`${base}_${t}`));
+        const t = this._stag;
+        if (!t || !this._k) return;
+        const b = c.ped ? `ped_${c.col}_` : `car_${c.kind}_${c.col}_`, n = c.ped ? 32 : 16;
+        const w = c.ped && (t === 'ov' || t === 'night') ? {rain: 'r', snow: 's'}[this._wx] ?? '' : '';
+        const get = x => this._hasC(`sprites/${b}${x}.png`) ? this._img(b + x, n) : null;
+        c.lit = get(w + t) ?? get(t) ?? get('noon');
+        c.dim = this._gol && get(`${t}s`) || c.lit;
+        if (!c.lit) return;
+        c.w = Math.round(c.lit.w * this._k); c.px = NaN;
+        c.a.set_size(c.w, c.w);
+        this._put(c);
     }
 
-    _frame(c, f) {
-        c.f = f;
-        c.a.visible = !f; c.b.visible = !!f;
+    // Araç: önündekine takip mesafesi, kavşakta kilit boşalana dek durma, dönüşte yavaşlama.
+    _drive(c, sp) {
+        let v = Math.min(c.vm, c.v + ACC * sp), max = 1e9, l = c.lead, gap = 0;
+        if (l && l.e === c.e && l.pos > c.pos) gap = l.pos - c.pos;
+        else if ((l = c.ne.last) && l !== c && l.e === c.ne) gap = c.end - c.pos + l.pos - c.cut;
+        else l = null;
+        if (l) {
+            gap -= c.hl + l.hl + 2;
+            v = Math.min(v, Math.sqrt(Math.max(0, l.v * l.v + BRK * (gap - 7 * c.v))));
+            max = Math.max(0, gap);
+        }
+        if (c.hold && c.hold === this._nod[c.from]) {
+            if (c.r0 && c.pos < c.beg + c.r0) v = Math.min(v, VTURN);
+            if (c.pos > NODE + c.hl) { c.hold.n--; c.hold = null; }
+        }
+        const stop = c.len - NODE - 0.5 - c.hl - c.pos;
+        if (!c.hold && stop < 36 && (l && l.e === c.e && !l.hold || !this._lock(c, c.from * 1000 + c.nxt))) {   // öndeki geçiş almadan arkadaki isteyemez
+            v = Math.min(v, Math.sqrt(BRK * Math.max(0, stop)));
+            max = Math.min(max, Math.max(0, stop));
+        }
+        v = Math.min(v, c.cut ? Math.sqrt(VTURN * VTURN + BRK * Math.max(0, c.end - c.r1 - c.pos)) : Math.sqrt(VCROSS * VCROSS + BRK * Math.max(0, stop)));
+        c.v = Math.min(v, max / sp);
+        c.pos += c.v * sp;
+        if (c.pos >= c.end) { this._turn(c); c.lead = c.e.last === c ? null : c.e.last; c.e.last = c; }
+    }
+
+    // Kavşak: aynı girişten aynı çıkışa gidenler ya da yalnızca yayalar aynı anda geçer. Araç, çıkışta yer yoksa girmez.
+    _lock(c, key) {
+        const n = this._nod[c.to];
+        if (n.n && n.key !== key) return false;
+        const l = c.ped ? null : c.ne.last;
+        if (l && l !== c && l.e === c.ne && l.pos < NODE + 2 * c.hl + l.hl + 3) return false;
+        n.key = key; n.n++; c.hold = n;
+        return true;
+    }
+
+    // Yaya: ara sıra durur; karşıya geçecekse kavşak boşalana dek kaldırımda bekler.
+    _walk(c, sp) {
+        if (c.wait > 0) { c.wait--; c.f = 1; return; }
+        if (!c.hold && Math.random() < 0.003 * sp) { c.wait = 5 + Math.random() * 90 / sp | 0; return; }
+        const st = c.vm * sp;
+        if (c.ring) { c.s = (c.s + st) % c.ring.per; this._ring(c); } else {
+            if (c.hold && c.hold === this._nod[c.from] && c.pos > 10) { c.hold.n--; c.hold = null; }
+            if (c.cut <= 0 && !c.hold && c.pos + st > c.len - 10 && !this._lock(c, -2)) { c.f = 1; return; }
+            c.pos += st;
+            if (c.pos >= c.end) this._turn(c);
+        }
+        c.g += Math.min(1.3, st * 1.5);
+        c.f = c.g & 3;
     }
 
     _turn(c) {
-        const opts = this._city.adj[c.to].filter(n => n !== c.from);
-        const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : c.from;
-        c.pos -= c.len;
-        c.from = c.to;
-        c.to = next;
+        c.pos += c.cut - c.end; c.beg = c.cut; c.r0 = c.r1; c.qx = c.dx; c.qy = c.dy;
+        c.from = c.to; c.to = c.nxt;
         this._aim(c);
     }
 
-    _put(c) {
-        const m = this._city.meta, k = this._k;
-        let x, y;
-        if (c.ring) { x = c.x; y = c.y; } else {
-            const [fx, fy] = this._city.nodes[c.from];
-            x = fx + c.dx * c.pos - c.dy * c.lane; y = fy + c.dy * c.pos + c.dx * c.lane;
+    // Yol üstündeki yer ve yön: düz şerit; köşede iki şeridi bağlayan yay (ikinci derece Bezier).
+    _where(c) {
+        const p = c.pos, N = c.ped ? 4 : 8;
+        let t = 2, k = p, r, ax, ay, bx, by;
+        if (c.r1 && p > c.end - c.r1) { r = c.r1; t = (p - c.end + r) / (2 * r); k = c.end; ax = c.dx; ay = c.dy; bx = c.ex; by = c.ey; }
+        else if (c.r0 && p < c.beg + c.r0) { r = c.r0; t = 0.5 + (p - c.beg) / (2 * r); k = c.beg; ax = c.qx; ay = c.qy; bx = c.dx; by = c.dy; }
+        let o = c.lane;
+        if (t < 2) {
+            const u = r * (1 - t) * (1 - t), w = r * t * t;
+            c.x = c.fx + c.dx * k - c.dy * o - ax * u + bx * w; c.y = c.fy + c.dy * k + c.dx * o - ay * u + by * w;
+            c.d = Math.round(Math.atan2(ay * (1 - t) + by * t, ax * (1 - t) + bx * t) * N / Math.PI) & (2 * N - 1);
+            return;
         }
-        const px = ((m.sx0 + (x - y) * m.c) * k - c.w / 2) | 0, py = ((m.sy0 + (x + y) * m.c / 2) * k - c.h / 2) | 0;
+        if (c.ped) o += Math.sin(p * 0.06 + c.ph) * Math.max(0, Math.min(1, (p - c.beg - 3) / 12, (c.end - p - 3) / 12));
+        c.x = c.fx + c.dx * p - c.dy * o; c.y = c.fy + c.dy * p + c.dx * o;
+        c.d = (c.dx ? 1 - c.dx : 2 - c.dy) * N / 2;
+    }
+
+    _put(c) {
+        if (!c.lit) return;
+        const m = this._city.meta, k = this._k, u = m.sx0 + (c.x - c.y) * m.c, v = m.sy0 + (c.x + c.y) * m.c / 2, g = this._gol;
+        const im = (g && g.d[(v >> 3) * g.rs + (u >> 3) * g.n] < 128 ? c.dim : c.lit)[c.ped ? c.d * 4 + c.f : c.d];
+        if (im !== c.im) { c.im = im; c.a.set_content(im); }
+        const px = Math.round(u * k - c.w / 2), py = Math.round(v * k - c.w / 2);
         if (px === c.px && py === c.py) return;
         c.px = px; c.py = py;
         c.a.translation_x = px; c.a.translation_y = py;
-        if (c.b) { c.b.translation_x = px; c.b.translation_y = py; }
+    }
+
+    // ---- lunapark: dönen dönme dolap (hazır kareler) ve hız treni (sprite vagonlar) ----
+    _hasC(f) {
+        if (!this._hc) this._hc = new Map();
+        let v = this._hc.get(f);
+        if (v === undefined) { v = this._has(f); this._hc.set(f, v); }
+        return v;
+    }
+
+    _fairInit() {
+        this._fair = null;
+        let F;
+        try { F = this._read('fair.json'); } catch (e) { return; }
+        if (!F.wheel || !F.wheel.bbox) return;
+        this._fair = {F};
+        this._wheelA = new Clutter.Actor({reactive: false}); this._wheelB = new Clutter.Actor({reactive: false});
+        this._layer.insert_child_above(this._wheelA, this._occB);   // kareler derinliğe göre zaten kesik: bina katmanının üstünde
+        this._layer.insert_child_above(this._wheelB, this._wheelA);
+        this._wf = -1; this._wt = '';
+        this._fairPlace();
+    }
+
+    _fairPlace() {
+        const f = this._fair;
+        if (!f) return;
+        const k = this._k || 1, [x0, y0, x1, y1] = f.F.wheel.bbox;
+        for (const a of [this._wheelA, this._wheelB]) {
+            a.set_size(Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
+            a.translation_x = Math.round(x0 * k);
+            a.translation_y = Math.round(y0 * k);
+        }
+    }
+
+    // Ardışık iki kare: yenisi eskinin üstünde belirir, sonra eskisi söner (örtü hiç düşmez). Tick yokken (pil) tek durağan kare.
+    _fairTick() {
+        const f = this._fair;
+        if (!f) return;
+        const n = f.F.wheel.frames, p = GLib.get_monotonic_time() / 5e5, fr = Math.floor(p) % n, u = this._tid ? p % 1 : 0, tag = this._stag || 'noon';
+        this._wheelA.opacity = Math.min(255, Math.round(510 * (1 - u)));
+        this._wheelB.opacity = Math.min(255, Math.round(510 * u));
+        if (fr === this._wf && tag === this._wt) return;
+        this._wf = fr; this._wt = tag;
+        [this._wheelA, this._wheelB].forEach((a, i) => {
+            const k = (fr + i) % n, nm = `fair/wheel_${tag}_${k}`;
+            a.set_content(this._img(this._hasC(`${nm}.png`) ? nm : `fair/wheel_noon_${k}`)?.[0] ?? null);
+        });
     }
 
     _tick() {
         const sp = this._cfg.tickMs / 100;
         this._t = (this._t || 0) + 0.1 * sp * 2.2;
-        this._sway(this._t); this._fxTick(this._t);
+        this._sway(this._t); this._fxTick(this._t); this._fairTick();
         for (const c of this._cars) {
-            if (c.ring) {
-                c.s = (c.s + c.speed * sp) % c.ring.per;
-                this._ring(c);
-                const f = (c.s / 3 | 0) & 1;
-                if (f !== c.f) this._frame(c, f);
-                this._put(c);
-                continue;
-            }
-            c.pos += c.speed * sp;
-            while (c.pos >= c.len) this._turn(c);
-            if (c.ped) {
-                const f = (c.pos / 3 | 0) & 1;
-                if (f !== c.f) this._frame(c, f);
-            }
+            if (c.ped) this._walk(c, sp); else this._drive(c, sp);
+            if (!c.ring) this._where(c);
             this._put(c);
         }
         return GLib.SOURCE_CONTINUE;
@@ -236,8 +358,7 @@ export class Impl {
         else if (s < 2 * wd + ht) { x = r.x1 - (s - wd - ht); y = r.y1; d = 2; }
         else { x = r.x0; y = r.y1 - (s - 2 * wd - ht); d = 3; }
         if (c.rev) d = (d + 2) % 4;
-        c.x = x; c.y = y;
-        if (d !== c.d) { c.d = d; this._skin(c); }
+        c.x = x; c.y = y; c.d = d * 2;
     }
 
     // Kilit ekranında GNOME'un arka plan bulanıklığını (ve kararmasını) azaltır; her 250 ms yeniden uygular çünkü kabuk geçişlerde sıfırlar.
@@ -283,8 +404,9 @@ export class Impl {
                 if (!/Blur/i.test(e.constructor.name)) continue;
                 this._lockBg = a;
                 if (log) console.log(`minicity lock: ${e.constructor.name} radius=${e.radius} sigma=${e.sigma} brightness=${e.brightness}`);
-                try { if ('radius' in e) e.radius = Math.round(e.radius * f); } catch (x) { /* yok */ }
-                try { if ('sigma' in e) e.sigma = Math.round(e.sigma * f); } catch (x) { /* yok */ }
+                // yazdığımız değer duruyorsa dokunma: yoksa her turda yeniden f ile çarpılıp 0'a iner
+                for (const p of ['radius', 'sigma'])
+                    try { if (p in e && e[p] !== e[`_mc_${p}`]) e[`_mc_${p}`] = e[p] = Math.round(e[p] * f); } catch (x) { /* yok */ }
                 try { if ('brightness' in e) e.brightness = Math.max(e.brightness, 0.85); } catch (x) { /* yok */ }
             }
             for (const c of a.get_children()) walk(c, d + 1);
@@ -339,27 +461,25 @@ export class Impl {
         if (!k || !m) return;
         const n = k === 'rain' ? this._cfg.fxRain : this._cfg.fxSnow, sc = this._k || 1;
         for (let i = 0; i < n; i++) {
-            const rain = k === 'rain';
-            const a = new St.Widget({reactive: false, style: rain
-                ? 'background-color: rgba(205,220,240,0.5);'
-                : 'background-color: rgba(255,255,255,0.9); border-radius: 3px;'});
-            a.set_size(rain ? Math.max(1, Math.round(sc)) : Math.max(2, Math.round(3 * sc * (0.6 + Math.random() * 0.8))), rain ? Math.round(16 * sc) : Math.max(2, Math.round(3 * sc)));
-            if (rain) { a.set_pivot_point(0.5, 0); a.rotation_angle_z = 12; }
-            const p = {a, x: Math.random() * m.width, y: Math.random() * m.height, vy: (rain ? 26 : 3 + Math.random() * 3) * sc, vx: rain ? -5 * sc : 0, ph: Math.random() * 6.28};
+            // hazır tutam sprite'ı (birkaç çizgi/tane); 0 uzak: küçük, soluk, yavaş ... 2 yakın
+            const rain = k === 'rain', d = [0, 1, 0, 1, 2][i % 5], im = this._img(`${rain ? 'yagmur' : 'kar'}_${d}`);
+            if (!im) return;
+            const a = new Clutter.Actor({reactive: false}), q = 0.85 + Math.random() * 0.3, vy = (rain ? 30 + 14 * d : 1.3 + 1.1 * d) * q * sc;
+            a.set_size(Math.round(im.w * sc), Math.round(im.h * sc));
+            a.set_content(im[0]);
             this._fx.add_child(a);
-            this._fxp.push(p);
+            this._fxp.push({a, h: im.h * sc, w: im.w * sc, x: Math.random() * (m.width + im.w * sc) - im.w * sc, y: Math.random() * m.height, vy, vx: rain ? -0.19 * vy : 0, sw: rain ? 0 : (0.4 + 0.4 * d) * sc, ph: Math.random() * 6.28});
         }
     }
 
     _fxTick(t) {
-        const m = this._mon;
-        if (!m || !this._fxp.length) return;
-        const snow = this._wx === 'snow';
+        const m = this._mon, sp = this._cfg.tickMs / 100;
+        if (!m) return;
         for (const p of this._fxp) {
-            p.y += p.vy; p.x += p.vx + (snow ? Math.sin(t * 0.7 + p.ph) * 1.2 : 0);
-            if (p.y > m.height) { p.y = -20; p.x = Math.random() * m.width; }
-            if (p.x < -10) p.x += m.width + 20;
-            p.a.set_position(p.x | 0, p.y | 0);
+            p.y += p.vy * sp; p.x += (p.vx + Math.sin(t * 0.7 + p.ph) * p.sw) * sp;
+            if (p.y > m.height) { p.y = -p.h; p.x = Math.random() * (m.width + p.w) - p.w; }
+            if (p.x < -p.w) p.x += m.width + p.w;
+            p.a.translation_x = p.x | 0; p.a.translation_y = p.y | 0;
         }
     }
 
@@ -375,7 +495,40 @@ export class Impl {
     _setWeather(w) {
         if (w === this._wx) return;
         this._wx = w;
+        this._retag();
         this._styles();
+    }
+
+    // Sprite ışığı: saat dilimi, bulutlu/yağmurlu/karlıda kapalı hava ('ov'), geceleri 'night'.
+    _retag() {
+        const ph = this._sph || 'noon';
+        const t = ph === 'night' ? 'night' : (['cloudy', 'rain', 'snow'].includes(this._wx) ? 'ov' : ph);
+        if (`${t}${this._wx}` === this._ssig) return;
+        this._ssig = `${t}${this._wx}`;
+        this._stag = t;
+        this._gol = t === 'night' || t === 'ov' ? null : this._golge(t);
+        this._fairTick();
+        this._queue();
+    }
+
+    // Dokular aynı anda değil, sırayla yüklenir; bitince kullanılmayanlar bırakılır.
+    _queue() {
+        this._qi = 0;
+        this._sid ||= GLib.timeout_add(GLib.PRIORITY_LOW, 20, () => {
+            if (this._qi < this._cars.length) this._skin(this._cars[this._qi++]);
+            if (this._qi < this._cars.length) return GLib.SOURCE_CONTINUE;
+            const used = new Set(this._cars.flatMap(c => [c.lit, c.dim]));
+            for (const [k, v] of this._imgs) if (/^(car|ped)_/.test(k) && !used.has(v)) this._imgs.delete(k);
+            this._sid = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Bina gölgesi maskesi (golge.py üretir, 8 px'e bir nokta). Yoksa herkes güneşte sayılır.
+    _golge(ph) {
+        if (!this._has(`golge_${ph}.png`)) return null;
+        const pb = GdkPixbuf.Pixbuf.new_from_file(`${this.path}/golge_${ph}.png`);
+        return {d: pb.get_pixels(), rs: pb.get_rowstride(), n: pb.get_n_channels()};
     }
 
     _fetchWeather() {
@@ -414,7 +567,8 @@ export class Impl {
         }
         let night = h < sr - 0.4 || h > ss + 0.4;
         if (cfg.timeOfDay === false) { a = b = cfg.fixedPhase || 'noon'; f = 0; night = a === 'night'; }
-        if (night !== this._night) { this._night = night; for (const c of this._cars) this._skin(c); }
+        this._sph = f < 0.5 ? a : b;
+        this._retag();
         if (a !== this._a || b !== this._b) { this._a = a; this._b = b; this._styles(); }
         const op = Math.round(f * 255), on = a !== b && f > 0.01;
         this._imgB.opacity = this._occB.opacity = op;
@@ -427,7 +581,9 @@ export class Impl {
                 this._lockPh = ph;
                 const uri = `file://${this.path}/city_${ph}.png`;
                 try {
-                    if (this._ss.get_string('picture-uri') !== uri) this._ss.set_string('picture-uri', uri);
+                    const old = this._ss.get_string('picture-uri');
+                    if (!old.includes(DIR)) GLib.file_set_contents(LOCK, JSON.stringify([old, this._ss.get_string('picture-options')]));
+                    if (old !== uri) this._ss.set_string('picture-uri', uri);
                     if (this._ss.get_string('picture-options') !== 'zoom') this._ss.set_string('picture-options', 'zoom');
                 } catch (e) { console.warn(`minicity: kilit ekrani: ${e.message}`); }
             }
@@ -448,7 +604,8 @@ export class Impl {
         this._k = m.width / this._city.meta.w;
         this._fit = Math.abs(m.height / this._city.meta.h - this._k) < 0.01;
         if (!this._fit) console.log(`minicity: monitor ${m.width}x${m.height} does not match city ${this._city.meta.w}x${this._city.meta.h}; layer hidden`);
-        for (const c of this._cars) { this._size(c); this._put(c); }
+        this._queue();
+        this._fairPlace();
         Main.layoutManager._backgroundGroup.set_child_above_sibling(l, null);
     }
 
@@ -466,7 +623,17 @@ export class Impl {
         else if (!run && this._tid) {
             GLib.source_remove(this._tid);
             this._tid = 0;
+            this._fairTick();   // yarım geçişte donmasın
         }
+    }
+
+    // Kilit ekranı görselini geri koyar. Kilitliyken dokunmaz: GNOME kilitlenirken eklentileri kapatıp açabiliyor.
+    _lockRestore() {
+        try {
+            if (!this._cfg.lockScreen || Main.sessionMode?.isLocked || !this._ss.get_string('picture-uri').includes(DIR)) return;
+            const old = GLib.file_test(LOCK, GLib.FileTest.EXISTS) ? JSON.parse(new TextDecoder().decode(GLib.file_get_contents(LOCK)[1])) : null;
+            ['picture-uri', 'picture-options'].forEach((k, i) => old ? this._ss.set_string(k, old[i]) : this._ss.reset(k));
+        } catch (e) { console.warn(`minicity: kilit ekrani: ${e.message}`); }
     }
 
     disable() {
@@ -474,7 +641,9 @@ export class Impl {
         if (this._nid) GLib.source_remove(this._nid);
         if (this._wid) GLib.source_remove(this._wid);
         if (this._lw) GLib.source_remove(this._lw);
+        if (this._sid) GLib.source_remove(this._sid);
         this._lockDetach();
+        this._lockRestore();
         Main.screenShield?.disconnectObject(this);
         this._cancel?.cancel();
         global.display.disconnectObject(this);
@@ -486,8 +655,9 @@ export class Impl {
         this._layer?.destroy();
         this._layer = this._carsG = this._imgA = this._imgB = this._occA = this._occB = this._fx = this._http = this._cancel = null;
         this._trA = this._trB = this._fxp = null;
-        this._cars = this._city = this._cfg = this._imgs = null;
+        this._cars = this._city = this._cfg = this._imgs = this._fair = this._wheelA = this._wheelB = null;
         this._bg = this._ifs = this._up = this._ss = null;
-        this._tid = this._nid = this._wid = this._lw = 0;
+        this._ssig = this._stag = this._gol = this._nod = this._edg = this._hc = null;
+        this._tid = this._nid = this._wid = this._lw = this._sid = 0;
     }
 }

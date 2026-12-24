@@ -1,4 +1,4 @@
-# Render çıktıları büyüktür (toplam ~700 MB); tools/render_all.sh veya Studio ile yerelde üretilir.
+# Render çıktıları büyüktür (toplam ~1 GB); tools/render_all.sh veya Studio ile yerelde üretilir.
 city_*.png
 city.png
 occ_*.png
@@ -12,4 +12,8 @@ studio/profiles/
 studio/*.log
 *.log
 __pycache__/
+golge_*.png
+fair/
+fair.json
+raw/
 wallpaper.bak

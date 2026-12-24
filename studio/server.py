@@ -21,22 +21,22 @@ LAYOUT_KEYS = ['seed', 'green', 'houses', 'buildings', 'height', 'season', 'land
 DEFAULT = {
     'seed': 7, 'green': 50, 'houses': 50, 'buildings': 50, 'height': 50, 'season': 'summer',
     'landmarks': {k: True for k in LMK},
-    'cars': 36, 'people': 40, 'speed': 50, 'parkPeople': True, 'pauseOnBattery': True, 'lockScreen': True,
+    'cars': 54, 'people': 60, 'speed': 50, 'parkPeople': True, 'pauseOnBattery': True, 'lockScreen': True,
     'timeOfDay': True, 'fixedPhase': 'noon', 'motion': 'balanced', 'weather': 'auto', 'lat': 41.008, 'lon': 28.978,
     'quality': 'normal', 'renderWeathers': ['clear', 'cloudy', 'rain', 'snow', 'wind'],
 }
-RANGES = {'green': (0, 100), 'houses': (0, 100), 'buildings': (0, 100), 'height': (0, 100), 'cars': (0, 120),
-          'people': (0, 150), 'speed': (0, 100), 'seed': (1, 99999), 'lat': (-85, 85), 'lon': (-180, 180)}
+RANGES = {'green': (0, 100), 'houses': (0, 100), 'buildings': (0, 100), 'height': (0, 100), 'cars': (0, 180),
+          'people': (0, 225), 'speed': (0, 100), 'seed': (1, 99999), 'lat': (-85, 85), 'lon': (-180, 180)}
 ENUMS = {'motion': ['eco', 'balanced', 'smooth'], 'season': ['spring', 'summer', 'autumn', 'winter'], 'fixedPhase': PHASES, 'quality': list(QUAL),
          'weather': ['auto', 'off'] + WEATHERS}
 BOOLS = ['parkPeople', 'pauseOnBattery', 'lockScreen', 'timeOfDay']
 LIVE_KEYS = ['motion', 'cars', 'people', 'speed', 'parkPeople', 'pauseOnBattery', 'lockScreen', 'timeOfDay', 'fixedPhase', 'weather', 'lat', 'lon']
 
 PRESETS = {
-    'Dengeli': {'green': 50, 'houses': 50, 'buildings': 50, 'height': 50, 'season': 'summer', 'cars': 36, 'people': 40},
-    'Yeşil mahalle': {'green': 95, 'houses': 80, 'buildings': 25, 'height': 40, 'season': 'spring', 'cars': 26, 'people': 60},
-    'Metropol': {'green': 20, 'houses': 10, 'buildings': 95, 'height': 95, 'season': 'summer', 'cars': 70, 'people': 70},
-    'Sakin kasaba': {'green': 70, 'houses': 92, 'buildings': 8, 'height': 25, 'season': 'summer', 'cars': 16, 'people': 30},
+    'Dengeli': {'green': 50, 'houses': 50, 'buildings': 50, 'height': 50, 'season': 'summer', 'cars': 54, 'people': 60},
+    'Yeşil mahalle': {'green': 95, 'houses': 80, 'buildings': 25, 'height': 40, 'season': 'spring', 'cars': 39, 'people': 90},
+    'Metropol': {'green': 20, 'houses': 10, 'buildings': 95, 'height': 95, 'season': 'summer', 'cars': 105, 'people': 105},
+    'Sakin kasaba': {'green': 70, 'houses': 92, 'buildings': 8, 'height': 25, 'season': 'summer', 'cars': 24, 'people': 45},
     'Sonbahar': {'green': 65, 'houses': 55, 'buildings': 45, 'height': 50, 'season': 'autumn'},
 }
 
@@ -125,6 +125,7 @@ def apply_live(p):
 # ---------------- süre tahmini ----------------
 def est_full(samples): return 40 + 3.0 * samples
 def est_trees(samples): return 30 + 0.9 * samples
+def est_wheel(samples): return 14 + 0.5 * samples
 
 
 def plan(p, weathers=None, phases=None):
@@ -137,7 +138,7 @@ def plan(p, weathers=None, phases=None):
 def build_steps(p, weathers, phases, quality):
     S = QUAL[quality]
     steps = [('Şehir düzeni üretiliyor', ['gjs', '-m', str(EXT / 'tools/gen.js'), '5120', '1440', str(p['seed'])], 5)]
-    R = lambda *a: ['nice', '-n', '10', str(BLENDER), '-b', '-P', str(EXT / 'tools/render.py'), '--', *a]
+    R = lambda *a: ['nice', '-n', '10', str(BLENDER), '-b', '--python-exit-code', '1', '-P', str(EXT / 'tools/render.py'), '--', *a]
     steps.append(('Engel maskesi', R('mask', '24', 'noon', 'clear'), 40))
     if 'wind' in weathers: steps.append(('Rüzgâr maskesi', R('mask', '24', 'noon', 'wind'), 40))
     for w in weathers:
@@ -150,6 +151,14 @@ def build_steps(p, weathers, phases, quality):
             if w == 'wind':
                 for k in range(3):
                     steps.append((f'wind / {ph} ağaç {k + 1}/3', R('trees', str(max(24, S * 3 // 4)), ph, 'wind', str(k)), est_trees(S)))
+    for ph in [x for x in phases if x != 'night']:   # araçların bina gölgesinde koyulaşması için (açık hava + engel maskesinden)
+        steps.append((f'gölge maskesi / {ph}', [sys.executable, str(EXT / 'tools/golge.py'), str(BUILD / f'city_{ph}.png'),
+                                                str(BUILD / 'occ_mask.png'), str(BUILD / f'golge_{ph}.png')], 5))
+    wheel = phases if p['landmarks']['fair'] else []   # lunapark kapalıysa çark yok (render.py hata verir)
+    for ph in wheel:   # lunapark dönme dolap kareleri: her ışık için bir set, kapalı hava için bir set
+        steps.append((f'lunapark çarkı / {ph}', R('wheel', str(max(24, S // 2)), ph, 'clear'), est_wheel(S)))
+    if any(w in weathers for w in ('cloudy', 'rain', 'snow')) and 'noon' in wheel:
+        steps.append(('lunapark çarkı / kapalı hava', R('wheel', str(max(24, S // 2)), 'noon', 'cloudy'), est_wheel(S)))
     return steps
 
 
@@ -183,6 +192,8 @@ def render_job(p, weathers, phases, quality):
     try:
         BUILD.mkdir(parents=True, exist_ok=True)
         for f in BUILD.glob('*.png'): f.unlink()
+        (BUILD / 'fair').mkdir(exist_ok=True)
+        for f in (BUILD / 'fair').glob('*.png'): f.unlink()
         jwrite(BUILD / 'params.json', p)
         env = dict(os.environ, MC_DIR=str(BUILD), MC_PARAMS=str(BUILD / 'params.json'))
         steps = build_steps(p, weathers, phases, quality)
@@ -213,16 +224,22 @@ def install(p, weathers, phases):
     """BUILD içindeki sonuçları atomik olarak eklenti klasörüne taşır, eski/uyumsuz dosyaları temizler."""
     params, inst = state_load()
     h = layout_hash(p)
-    new = [f for f in BUILD.glob('*.png') if re.match(r'(city|occ|trees)_', f.name) and not f.name.startswith('occ_mask')]
+    new = [f for f in BUILD.glob('*.png') if re.match(r'(city|occ|trees|golge)_', f.name) and not f.name.startswith('occ_mask')]
     if inst.get('hash') != h:
         for f in EXT.glob('*.png'):
-            if re.match(r'(city|occ|trees)_', f.name) and not f.name.startswith('occ_mask'): f.unlink()
+            if re.match(r'(city|occ|trees|golge)_', f.name) and not f.name.startswith('occ_mask'): f.unlink()
         have = {'weathers': [], 'phases': []}
     else:
         have = {'weathers': list(inst.get('weathers', [])), 'phases': list(inst.get('phases', []))}
     for f in new:
         tmp = EXT / (f.name + '.new'); shutil.copy2(f, tmp); tmp.replace(EXT / f.name)
-    for name in ('city.json', 'scene.json'):
+    (EXT / 'fair').mkdir(exist_ok=True)
+    if inst.get('hash') != h:
+        for f in (EXT / 'fair').glob('*.png'): f.unlink()
+    for f in (BUILD / 'fair').glob('*.png'):
+        tmp = EXT / 'fair' / (f.name + '.new'); shutil.copy2(f, tmp); tmp.replace(EXT / 'fair' / f.name)
+    for name in ('city.json', 'scene.json', 'fair.json'):
+        if not (BUILD / name).exists(): continue
         tmp = EXT / (name + '.new'); shutil.copy2(BUILD / name, tmp); tmp.replace(EXT / name)
     ph0 = phases[0] if not p['timeOfDay'] else 'noon'
     src = EXT / f'city_{ph0}.png'
@@ -242,7 +259,7 @@ def preview_job(p, phase, weather):
         set_job(kind='preview', status='running', step=0, total=2, started=time.time(), error='', label='Düzen üretiliyor', eta=25)
         if run_cmd(['gjs', '-m', str(EXT / 'tools/gen.js'), '5120', '1440', str(p['seed'])], env) != 0: raise RuntimeError('gen.js hata verdi')
         set_job(step=1, label='Önizleme render ediliyor', eta=20)
-        if run_cmd(['nice', '-n', '10', str(BLENDER), '-b', '-P', str(EXT / 'tools/render.py'), '--', 'preview', '24', phase, weather], env) != 0:
+        if run_cmd(['nice', '-n', '10', str(BLENDER), '-b', '--python-exit-code', '1', '-P', str(EXT / 'tools/render.py'), '--', 'preview', '24', phase, weather], env) != 0:
             raise RuntimeError('Blender hata verdi')
         png = next(PREV.glob('preview_*.png'))
         sh(['magick', str(png), '-resize', '1600x', '-quality', '90', str(PREV / 'preview.jpg')])
