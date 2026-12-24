@@ -2,7 +2,7 @@
 
 [English](README.md) | **Türkçe**
 
-Sürüm 2.0.1
+Sürüm 2.0.2
 
 Wayland üzerinde GNOME Shell 50 için canlı, izometrik 3B mini şehir duvar kâğıdı. Şehir bir kez Blender (Cycles) ile durağan görüntü olarak render edilir. Küçük bir GNOME Shell eklentisi yalnızca hareketli parçaları bunun üstünde canlandırır: arabalar, yayalar, yağmur, kar ve sallanan ağaçlar. Işık gerçek gün doğumu ve batımına göre değişir, hava durumu internetten gelir.
 

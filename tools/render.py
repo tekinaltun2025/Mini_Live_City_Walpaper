@@ -198,11 +198,15 @@ def facade_med(wall, pitch, fh, ms, glass, st):
     ms1 = N('ShaderNodeMixShader'); L(AND(M('SUBTRACT', 1.0, low), M('GREATER_THAN', rn, 0.46 if apt else 0.66 if st == 'grid' else 0.80), M('GREATER_THAN', fv, M('MULTIPLY_ADD', rn2, 0.5, M('SUBTRACT', v0, 0.1)))), ms1.inputs[0]); L(gl.outputs[0], ms1.inputs[1]); L(cu.outputs[0], ms1.inputs[2])
     sh = ms1.outputs[0]
     if NIGHT and fh > 2:
-        em = N('ShaderNodeEmission'); L(M('MULTIPLY_ADD', rn, sel(low, 0.40, 1.3 if st == 'grid' else 0.75), 0.25), em.inputs['Strength']); L(mix(sc_.outputs[2], (1, 0.50, 0.20), mix(low, (1, 0.80, 0.52), (1, 0.62, 0.30))), em.inputs['Color'])
-        m2 = N('ShaderNodeMixShader'); L(M('GREATER_THAN', rn2, sel(low, 0.50, 0.74)), m2.inputs[0]); L(sh, m2.inputs[1]); L(em.outputs[0], m2.inputs[2]); sh = m2.outputs[0]
+        em = N('ShaderNodeEmission'); L(M('MULTIPLY_ADD', M('MULTIPLY', rn, rn), sel(low, 0.30, 0.55), 0.10), em.inputs['Strength']); L(mix(sc_.outputs[2], (1, 0.50, 0.20), mix(low, (1, 0.80, 0.52), (1, 0.62, 0.30))), em.inputs['Color'])
+        m2 = N('ShaderNodeMixShader'); L(M('GREATER_THAN', rn2, sel(low, 0.50, 0.80)), m2.inputs[0]); L(sh, m2.inputs[1]); L(em.outputs[0], m2.inputs[2]); sh = m2.outputs[0]
     bp = N('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.8; bp.inputs['Distance'].default_value = 0.3; L(M('SUBTRACT', 1.0, win), bp.inputs['Height'])
     L(bp.outputs[0], fr.inputs['Normal'])
     mx = N('ShaderNodeMixShader'); L(win, mx.inputs[0]); L(fr.outputs[0], mx.inputs[1]); L(sh, mx.inputs[2]); L(mx.outputs[0], out.inputs['Surface'])
+    if NIGHT and st == 'cw' and max(wall) < 0.3:   # siyah cam kule: iki yüzde farklı, hafif gece ışıması (sol yüz daha açık)
+        sn = N('ShaderNodeSeparateXYZ'); L(ge.outputs['Normal'], sn.inputs[0]); gw = N('ShaderNodeEmission'); gw.inputs['Color'].default_value = (0.50, 0.66, 1.0, 1)
+        L(M('MULTIPLY_ADD', M('MAXIMUM', M('MULTIPLY', sn.outputs[1], -1.0), 0.0), 0.045, 0.012), gw.inputs['Strength'])
+        ad = N('ShaderNodeAddShader'); L(mx.outputs[0], ad.inputs[0]); L(gw.outputs[0], ad.inputs[1]); L(ad.outputs[0], out.inputs['Surface'])
     _mc[key] = m
     return m
 
@@ -535,7 +539,7 @@ def litm():
     em.inputs['Color'].default_value = (1, 0.74, 0.40, 1); em.inputs['Strength'].default_value = 3.0
     if MED:   # sıcak, kısık; pencereden pencereye değişen ışık
         no = nt.nodes.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = 0.45; mr = nt.nodes.new('ShaderNodeMapRange'); em.inputs['Color'].default_value = (1, 0.56, 0.24, 1)
-        for k, v in (('From Min', 0.3), ('From Max', 0.7), ('To Min', 0.25), ('To Max', 0.95)): mr.inputs[k].default_value = v
+        for k, v in (('From Min', 0.3), ('From Max', 0.7), ('To Min', 0.12), ('To Max', 0.5)): mr.inputs[k].default_value = v
         nt.links.new(nt.nodes.new('ShaderNodeNewGeometry').outputs['Position'], no.inputs['Vector']); nt.links.new(no.outputs[0], mr.inputs['Value']); nt.links.new(mr.outputs[0], em.inputs['Strength'])
     nt.links.new(em.outputs['Emission'], out.inputs['Surface']); _mc[key] = m
     return m
@@ -2923,7 +2927,7 @@ for o in S['objs']:
 PHS = {  # yükselti, azimut (ekranda sağ eksenden; 180-360 = kameraya bakan yarı), renk, enerji, dünya gücü
     'sunrise': (8, 190, (1.0, 0.60, 0.35), 3.0, 0.25), 'morning': (38, 215, (1.0, 0.93, 0.80), 4.0, 0.30),
     'noon': (42, 205, (1.0, 0.95, 0.86), 5.4, 0.16), 'afternoon': (38, 305, (1.0, 0.90, 0.72), 4.0, 0.30),
-    'sunset': (6, 350, (1.0, 0.45, 0.20), 4.0, 0.30), 'night': (40, 215, (0.55, 0.65, 1.0), 0.5, 1.0)}
+    'sunset': (6, 350, (1.0, 0.45, 0.20), 4.0, 0.30), 'night': (40, 215, (0.62, 0.72, 1.0), 1.0, 1.0)}
 el_d, az_d, scol, sE, ws = PHS[PHASE]
 if VIVID and not NIGHT: ws *= float(os.environ.get('MC_WS', '1.4'))   # gökyüzü cam yansımasında görünsün
 if MED and PHASE == 'noon': el_d, scol, sE, ws = 37, (1.0, 0.92, 0.80), float(os.environ.get('MC_SUN', '7.0')), float(os.environ.get('MC_WS', '0.10'))
@@ -2978,12 +2982,19 @@ if NIGHT:  # sokak lambaları: parlak başlık + nokta ışık
         lt = bpy.data.lights.new('l', 'POINT'); lt.energy = 6000 if MED and WX == 'rain' else 2500; lt.color = (1, 0.78, 0.45); lt.shadow_soft_size = 0.7
         lo = bpy.data.objects.new('l', lt); lo.location = (o['x'], -o['y'], 7.0); sc.collection.objects.link(lo)
         if MED: ob.visible_shadow = False   # başlık kendi ışığını kesmesin
+    GS = 1.4   # gece gök gücü
     if MED:   # sokak ve meydan aydınlatması: aşağı bakan sıcak spotlar, dört ortak ışık verisi (son: meydan/otopark)
         bg.inputs['Color'].default_value = {'snow': (0.045, 0.065, 0.13, 1), 'rain': (0.050, 0.080, 0.17, 1), 'cloudy': (0.050, 0.080, 0.17, 1)}.get(WX, (0.05, 0.085, 0.20, 1))
+        GS *= {'rain': 1.6, 'cloudy': 1.6, 'snow': 0.9}.get(WX, 1); nl = w.node_tree.nodes; lp = nl.new('ShaderNodeLightPath'); gm = nl.new('ShaderNodeMath'); gm.operation = 'MULTIPLY_ADD'
+        gm.inputs[1].default_value = GS * (0.3 if WET else 2); gm.inputs[2].default_value = GS   # cam yansımasında gök daha parlak: kule yüzleri okunur
+        w.node_tree.links.new(lp.outputs['Is Glossy Ray'], gm.inputs[0]); w.node_tree.links.new(gm.outputs[0], bg.inputs['Strength'])
+        s2 = bpy.data.lights.new('sun2', 'SUN'); s2.energy = 0.35; s2.angle = 0.6; s2.color = (1.0, 0.80, 0.62)   # ay almayan sağ yüzlere sıcak şehir ışıması
+        t2 = Vector((1, 1, 0)).normalized() * math.cos(math.radians(325)) + Vector((-1, 1, 0)).normalized() * math.sin(math.radians(325)); s2o = bpy.data.objects.new('sun2', s2); sc.collection.objects.link(s2o)
+        s2o.rotation_euler = (-Vector((t2.x, t2.y, 0.45))).to_track_quat('-Z', 'Y').to_euler()
         sc.cycles.adaptive_threshold = 0.10   # aydınlık gece daha çok örnek ister; bu eşik süreyi eski düzeyde tutar
         SL = []
         for c, e in (((1.0, 0.44, 0.13), 11000), ((1.0, 0.54, 0.21), 11000), ((1.0, 0.66, 0.34), 9000), ((1.0, 0.56, 0.24), 5000)):
-            lt = bpy.data.lights.new('sl', 'SPOT'); lt.energy = e * (0.45 if SNOW else 1); lt.color = c; lt.spot_size = 2.6; lt.spot_blend = 0.9; lt.shadow_soft_size = 0.5; SL.append(lt)
+            lt = bpy.data.lights.new('sl', 'SPOT'); lt.energy = e * (0.45 if SNOW else 1) * 0.8; lt.color = c; lt.spot_size = 2.6; lt.spot_blend = 0.9; lt.shadow_soft_size = 0.5; SL.append(lt)
         pts = []; m_ = RW + SW + 3
         for a, b in S['edges'] + DAR + YAYA:
             (ax, ay), (bx, by) = nodes[a], nodes[b]; L_ = abs(bx - ax) + abs(by - ay); n = max(1, round((L_ - 2 * m_) / 36))
@@ -2991,14 +3002,35 @@ if NIGHT:  # sokak lambaları: parlak başlık + nokta ışık
                 t = (m_ + (L_ - 2 * m_) * k / n) / L_; q = 5 if k % 2 else -5
                 pts.append((ax + (bx - ax) * t + (q if ax == bx else 0), ay + (by - ay) * t + (q if ay == by else 0), (a + b) % 3))
         for b in S['blocks']:
-            if WX == 'rain' and b['k'] in ('park', 'lake'):   # bulutlu ay ışığında kararan park içi: patika boyunca lambalar
-                pts += [(b['x'] + 3 + (b['w'] - 6) * t, b['y'] + b['h'] / 2 + sg * (b['h'] / 2 - 4) * math.cos(math.pi * t) + 5 * math.sin(7 * t), 3) for sg in (-1, 1) for t in (0.15, 0.38, 0.62, 0.85)]
             if b['k'] in ('bld', 'villa', 'park', 'lake'): continue
             nx, ny = round(b['w'] / 38), round(b['h'] / 38)
             pts += [(b['x'] + b['w'] * (i + 0.5) / nx, b['y'] + b['h'] * (j + 0.5) / ny, 3) for i in range(nx) for j in range(ny)]
         pts = [p for p in pts if onscr(p[0], p[1], 0, 40) and not any(x0 < p[0] < x1 and y0 < p[1] < y1 for x0, y0, x1, y1 in FOOT)]
         for x, y, k in pts: lo = bpy.data.objects.new('sl', SL[k]); lo.location = (x, -y, 9.0); sc.collection.objects.link(lo)
         print('LAMPS', len(pts))
+        pl = bpy.data.lights.new('pl', 'POINT'); pl.energy = 3800 * (0.5 if SNOW else 1); pl.color = (1.0, 0.72, 0.46); pl.shadow_soft_size = 0.5; n = 0
+        for b in S['blocks']:   # park patikaları: direkli fener, her yöne ışık (ağaçların altı ve yanları görünsün)
+            if b['k'] != 'park': continue
+            K = max(6, round(b['w'] / 15))
+            for sg in (-1, 1):
+                for k in range(K):
+                    t = (k + 0.5) / K; x = b['x'] + 3 + (b['w'] - 6) * t; y = b['y'] + b['h'] / 2 + sg * (b['h'] / 2 - 4) * math.cos(math.pi * t) + 5 * math.sin(7 * t) + 2.2 * (1 if k % 2 else -1)
+                    for x0, y0, x1, y1 in NOTREE:   # saha ya da oyun alanına düşen direk en yakın kenara
+                        if 14 < x1 - x0 < 40 and 14 < y1 - y0 < 40 and x0 < x < x1 and y0 < y < y1:
+                            q = min(x - x0, x1 - x, y - y0, y1 - y)
+                            if q == x - x0: x = x0
+                            elif q == x1 - x: x = x1
+                            elif q == y - y0: y = y0
+                            else: y = y1
+                    if b.get('pond'):   # gölete düşen direk kıyıya
+                        px, py = b['x'] + b['w'] / 2, b['y'] + b['h'] / 2; q, e = math.hypot(x - px, y - py), min(b['w'], b['h']) * 0.2 + 2
+                        if q < e: x, y = px + (x - px) * e / q, py + (y - py) * e / q
+                    if not onscr(x, y, 0, 40): continue
+                    n += 1
+                    for me, z in ((pole, 0.1), (head, 7.3), (pl, 7.0)):
+                        o = bpy.data.objects.new('pl', me); o.location = (x, -y, z); sc.collection.objects.link(o)
+                        if me is head: o.visible_shadow = False
+        print('PARK LAMPS', n)
 
 cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; cam.ortho_scale = W / (math.sqrt(2) * C); cam.clip_end = 30000
 co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
@@ -3006,7 +3038,8 @@ co.rotation_euler = (math.radians(60), 0, math.radians(45))
 tgt = Vector((LW / 2, -LW / 2, 0)); co.location = tgt + Vector((0.612, -0.612, 0.5)) * 5000
 
 sc.render.engine = 'CYCLES'
-cy = sc.cycles; cy.device = 'CPU'; cy.samples = SAMPLES; cy.use_denoising = True
+cy = sc.cycles; cy.device = 'CPU'
+cy.samples = SAMPLES; cy.use_denoising = True
 try: cy.denoiser = 'OPENIMAGEDENOISE'
 except Exception: pass
 cy.max_bounces = 8; cy.diffuse_bounces = 4; cy.glossy_bounces = 4; cy.sample_clamp_indirect = 10; cy.filter_width = 1.15 if MED else 1.5

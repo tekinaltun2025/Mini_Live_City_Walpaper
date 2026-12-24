@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-Version 2.0.1
+Version 2.0.2
 
 A live, isometric 3D mini-city wallpaper for GNOME Shell 50 on Wayland. The city is rendered once with Blender (Cycles) as still images, and a small GNOME Shell extension animates only the moving parts on top of it: cars, pedestrians, rain, snow, swaying trees. Lighting follows the real sunrise and sunset times, and the weather comes from the internet.
 
