@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-Version 2.0.2
+Version 2.0.3
 
 A live, isometric 3D mini-city wallpaper for GNOME Shell 50 on Wayland. The city is rendered once with Blender (Cycles) as still images, and a small GNOME Shell extension animates only the moving parts on top of it: cars, pedestrians, rain, snow, swaying trees. Lighting follows the real sunrise and sunset times, and the weather comes from the internet.
 
@@ -13,7 +13,7 @@ A live, isometric 3D mini-city wallpaper for GNOME Shell 50 on Wayland. The city
 - **Realistic 3D look.** Pre-rendered with Blender Cycles as a realistic city in the style of Barcelona and Istanbul: varied skyscrapers, mid-rise blocks, villa districts, parks, a lake park, a fun fair with a turning Ferris wheel, a mall, a market, a school, three differently styled mosques and a futuristic stadium.
 - **Live traffic.** Vehicles (sedan, hatchback, SUV, taxi, van, minibus, bus, truck, motorcycle) and people are small pre-rendered 3D sprites that drive and walk along the street graph, hide behind buildings and darken in building shade. People carry umbrellas in the rain and dress warmly in snow. People also stroll along the paths inside parks.
 - **Real-time lighting.** Six lighting phases (sunrise, morning, noon, afternoon, sunset, night) cross-fade by the clock. Sunrise and sunset times are computed locally for your latitude and longitude, no internet needed.
-- **Live weather.** Clear, cloudy, rain, snow and wind. The weather is fetched from [Open-Meteo](https://open-meteo.com/) (no API key). Each weather has its own set of renders. Rain and snow are animated particles, and trees sway in the wind.
+- **Live weather.** Clear, partly cloudy, cloudy, rain, snow and wind. The weather is fetched from [Open-Meteo](https://open-meteo.com/) (no API key). Each weather has its own set of renders (partly cloudy reuses the clear ones). Rain and snow are animated particles, and trees sway in the wind. On partly cloudy days, soft cloud shadows drift over the city.
 - **Seasons.** Spring, summer, autumn and winter palettes (bare trees in winter).
 - **Lock screen.** The lock screen shows the current wallpaper, animated, with less blur.
 - **Mini City Studio.** A local web app to change the city (greenery, houses, buildings, skyscraper height, landmarks, season, seed), set cars and people, toggle weather and time of day, describe what you want in plain words, preview, and render.
@@ -109,7 +109,7 @@ The server listens on 127.0.0.1 only and rejects requests from other hosts.
 | `speed`, `pedSpeed` | Speed ranges |
 | `parkPeople` | People walking inside parks |
 | `pauseOnBattery` | Stop animating on battery |
-| `weather` | `auto` (Open-Meteo), `off`, or a fixed `clear`, `cloudy`, `rain`, `snow`, `wind` |
+| `weather` | `auto` (Open-Meteo), `off`, or a fixed `clear`, `partly`, `cloudy`, `rain`, `snow`, `wind` |
 | `timeOfDay` | `true` follows the sun, `false` uses `fixedPhase` |
 | `fixedPhase` | `sunrise`, `morning`, `noon`, `afternoon`, `sunset`, `night` |
 | `lockScreen` | Show the wallpaper, animated and less blurred, on the lock screen |

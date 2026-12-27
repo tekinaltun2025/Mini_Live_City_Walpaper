@@ -2,7 +2,7 @@
 
 [English](README.md) | **Türkçe**
 
-Sürüm 2.0.2
+Sürüm 2.0.3
 
 Wayland üzerinde GNOME Shell 50 için canlı, izometrik 3B mini şehir duvar kâğıdı. Şehir bir kez Blender (Cycles) ile durağan görüntü olarak render edilir. Küçük bir GNOME Shell eklentisi yalnızca hareketli parçaları bunun üstünde canlandırır: arabalar, yayalar, yağmur, kar ve sallanan ağaçlar. Işık gerçek gün doğumu ve batımına göre değişir, hava durumu internetten gelir.
 
@@ -13,7 +13,7 @@ Wayland üzerinde GNOME Shell 50 için canlı, izometrik 3B mini şehir duvar k�
 - **Gerçekçi 3B görünüm.** Blender Cycles ile Barselona ve İstanbul tarzında gerçekçi bir şehir olarak önceden render edilir: farklı gökdelenler, orta boy binalar, villa mahalleleri, parklar, göl parkı, dönme dolaplı lunapark, AVM, market, okul, üç farklı tarzda cami ve fütüristik bir stadyum.
 - **Canlı trafik.** Araçlar (sedan, hatchback, SUV, taksi, panelvan, minibüs, otobüs, kamyon, motosiklet) ve insanlar, önceden render edilmiş küçük 3B sprite'lardır. Sokak ağında gider, binaların arkasında kaybolur, bina gölgesinde koyulaşır. İnsanlar yağmurda şemsiye açar, karda kalın giyinir. Parkların içindeki yollarda da insanlar yürür.
 - **Gerçek zamanlı ışık.** Altı ışık evresi (gün doğumu, sabah, öğle, ikindi, gün batımı, gece) saate göre birbirine karışır. Gün doğumu ve batımı enlem ve boylamdan yerelde hesaplanır, internet gerekmez.
-- **Canlı hava durumu.** Güneşli, bulutlu, yağmur, kar ve rüzgâr. Hava [Open-Meteo](https://open-meteo.com/) üzerinden çekilir (anahtar gerekmez). Her hava durumunun kendi render seti vardır. Yağmur ve kar hareketli parçacıklardır, rüzgârda ağaçlar sallanır.
+- **Canlı hava durumu.** Güneşli, parçalı bulutlu, bulutlu, yağmur, kar ve rüzgâr. Hava [Open-Meteo](https://open-meteo.com/) üzerinden çekilir (anahtar gerekmez). Her hava durumunun kendi render seti vardır (parçalı bulutlu, güneşli seti kullanır). Yağmur ve kar hareketli parçacıklardır, rüzgârda ağaçlar sallanır. Parçalı bulutlu günlerde şehrin üstünden yumuşak bulut gölgeleri geçer.
 - **Mevsimler.** İlkbahar, yaz, sonbahar ve kış renkleri (kışın yapraksız ağaçlar).
 - **Kilit ekranı.** Kilit ekranı güncel duvar kâğıdını hareketli ve daha az bulanık gösterir.
 - **Mini City Studio.** Şehri değiştiren yerel bir web uygulaması: yeşillik, ev, bina, gökdelen boyu, yapılar, mevsim, seed. Ayrıca araba ve insan sayısı, hava ve gün saati anahtarları, kendi cümlenle istek yazma, önizleme ve render.
@@ -109,7 +109,7 @@ Sunucu yalnızca 127.0.0.1'i dinler ve başka ana makinelerden gelen istekleri r
 | `speed`, `pedSpeed` | Hız aralıkları |
 | `parkPeople` | Parklarda yürüyen insanlar |
 | `pauseOnBattery` | Pilde animasyonu durdur |
-| `weather` | `auto` (Open-Meteo), `off` veya sabit `clear`, `cloudy`, `rain`, `snow`, `wind` |
+| `weather` | `auto` (Open-Meteo), `off` veya sabit `clear`, `partly`, `cloudy`, `rain`, `snow`, `wind` |
 | `timeOfDay` | `true` güneşi izler, `false` `fixedPhase` kullanır |
 | `fixedPhase` | `sunrise`, `morning`, `noon`, `afternoon`, `sunset`, `night` |
 | `lockScreen` | Duvar kâğıdını kilit ekranında hareketli ve daha az bulanık göster |

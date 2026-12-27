@@ -16,6 +16,7 @@ const KIND = {sedan: [27, 2.5, PAINT], hatch: [24, 2.2, PAINT], suv: [20, 2.5, P
 const NPED = 16, NODE = 14;   // insan görünümü sayısı; kavşak yarıçapı (yaya geçidi dahil)
 // Hız birimi/100 ms: sollama yok, fren ivmesi BRK/2, dönüşte ve düz geçişte üst hız
 const BRK = 0.08, ACC = 0.035, VTURN = 0.65, VCROSS = 1.25;
+const CLOUD = {w: 960, h: 480, scale: 6.67, dark: 0.44, vx: 3.8, vy: 1.1};   // doku boyu, büyütme, koyuluk, 100 ms'de kayma (px)
 const pick = (w, u) => { let s = u * w.reduce((a, b) => a + b), i = 0; while (i < w.length - 1 && (s -= w[i]) >= 0) i++; return i; };
 const DIR = '/minicity@tekinaltun/', PNG = `${DIR}city.png`;
 const LOCK = `${GLib.get_user_config_dir()}/minicity-kilit.json`;   // kilit ekranının eklentiden önceki görseli
@@ -66,7 +67,8 @@ export class Impl {
         this._occA = W(); this._occB = W();
         this._trA = [W(), W(), W()]; this._trB = [W(), W(), W()];
         this._fx = new Clutter.Actor(); this._fxp = []; this._fxk = '';
-        for (const a of [this._imgA, this._imgB, this._carsG, ...this._trA, ...this._trB, this._occA, this._occB, this._fx]) this._layer.add_child(a);
+        this._cl = new Clutter.Actor({content_repeat: Clutter.ContentRepeat.BOTH}); this._cl.set_pivot_point(0, 0); this._cl.set_content(this._img('bulut')?.[0] ?? null);
+        for (const a of [this._imgA, this._imgB, this._carsG, ...this._trA, ...this._trB, this._occA, this._occB, this._cl, this._fx]) this._layer.add_child(a);
         this._wx = 'clear';
         this._http = new Soup.Session({timeout: 15, user_agent: 'minicity-wallpaper/1.0'});
         this._cancel = new Gio.Cancellable();
@@ -339,7 +341,7 @@ export class Impl {
     _tick() {
         const sp = this._cfg.tickMs / 100;
         this._t = (this._t || 0) + 0.1 * sp * 2.2;
-        this._sway(this._t); this._fxTick(this._t); this._fairTick();
+        this._sway(this._t); this._fxTick(this._t); this._clTick(sp); this._fairTick();
         for (const c of this._cars) {
             if (c.ped) this._walk(c, sp); else this._drive(c, sp);
             if (!c.ring) this._where(c);
@@ -418,7 +420,7 @@ export class Impl {
 
     // Hava durumuna ait render varsa onu, yoksa güneşli olanı kullanır.
     _pick(kind, ph) {
-        const w = this._wx;
+        const w = this._wx !== 'partly' ? this._wx : ph === 'night' ? 'cloudy' : 'clear';
         const f = w === 'clear' ? '' : `${kind}_${w}_${ph}.png`;
         return f && this._has(f) ? f : `${kind}_${ph}.png`;
     }
@@ -438,7 +440,7 @@ export class Impl {
         this._windB = side(this._b, this._imgB, this._occB, this._trB);
         this._trOn = !!(this._windA || this._windB);
         if (!this._trOn) this._sway(0);
-        this._fxSet();
+        this._fxSet(); this._clSet();
     }
 
     // Ağaç sallanması: 3 kare (sol/orta/sağ) arasında opaklık geçişi.
@@ -448,6 +450,25 @@ export class Impl {
         for (const g of [this._trA, this._trB]) { g[0].opacity = 255; g[1].opacity = l; g[2].opacity = r; }
         const op = this._imgB.opacity;
         for (const a of this._trB) a.opacity = Math.round(a.opacity * op / 255);
+    }
+
+    // Gündüz parçalı bulutluyken yere düşen bulut gölgeleri: döşenen yumuşak doku rüzgârla kayar. Gölge kendisi çizildiği için zemin güneşli render'dır.
+    _clSet() {
+        const m = this._mon, on = this._wx === 'partly' && m, n = (this._a !== 'night' ? 255 - this._imgB.opacity : 0) + (this._b !== 'night' ? this._imgB.opacity : 0);
+        this._cl.visible = !!on && n > 0;
+        if (!this._cl.visible) return;
+        const s = CLOUD.scale * this._k;
+        this._cl.set_scale(s, s);
+        this._cl.set_size(m.width / s + CLOUD.w, m.height / s + CLOUD.h);
+        this._cl.opacity = Math.round(n * CLOUD.dark);
+        this._clTick(0);
+    }
+
+    _clTick(sp) {
+        if (!this._cl.visible) return;
+        const c = this._clp ??= {x: 0, y: 0}, s = CLOUD.scale * this._k;
+        c.x = (c.x + CLOUD.vx * sp / CLOUD.scale) % CLOUD.w; c.y = (c.y + CLOUD.vy * sp / CLOUD.scale) % CLOUD.h;
+        this._cl.translation_x = (c.x - CLOUD.w) * s; this._cl.translation_y = (c.y - CLOUD.h) * s;
     }
 
     // Yağmur / kar parçacıkları
@@ -488,7 +509,8 @@ export class Impl {
         const code = c.weather_code, cloud = c.cloud_cover ?? 0, wind = c.wind_speed_10m ?? 0;
         if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
         if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) return 'rain';
-        if (code === 45 || code === 48 || code === 3 || cloud >= 70 || (code === 2 && cloud >= 50)) return 'cloudy';
+        if (code === 45 || code === 48 || cloud >= 90) return 'cloudy';   // kod 3 %75'ten başlıyor, arada güneş var
+        if (cloud >= 50) return 'partly';
         return wind >= 8 ? 'wind' : 'clear';
     }
 
@@ -573,6 +595,7 @@ export class Impl {
         const op = Math.round(f * 255), on = a !== b && f > 0.01;
         this._imgB.opacity = this._occB.opacity = op;
         this._imgB.visible = this._occB.visible = on;
+        this._clSet();
         if (this._windB) for (const a of this._trB) a.visible = on;
         this._sway(this._t || 0);
         if (cfg.lockScreen) {
@@ -600,8 +623,8 @@ export class Impl {
         for (const a of [this._imgA, this._imgB, this._occA, this._occB, ...this._trA, ...this._trB]) a.set_size(m.width, m.height);
         this._fx.set_size(m.width, m.height);
         this._fxk = '';
-        this._styles();
         this._k = m.width / this._city.meta.w;
+        this._styles();
         this._fit = Math.abs(m.height / this._city.meta.h - this._k) < 0.01;
         if (!this._fit) console.log(`minicity: monitor ${m.width}x${m.height} does not match city ${this._city.meta.w}x${this._city.meta.h}; layer hidden`);
         this._queue();
@@ -653,7 +676,7 @@ export class Impl {
         this._bg?.disconnectObject(this);
         this._ifs?.disconnectObject(this);
         this._layer?.destroy();
-        this._layer = this._carsG = this._imgA = this._imgB = this._occA = this._occB = this._fx = this._http = this._cancel = null;
+        this._layer = this._carsG = this._imgA = this._imgB = this._occA = this._occB = this._fx = this._cl = this._clp = this._http = this._cancel = null;
         this._trA = this._trB = this._fxp = null;
         this._cars = this._city = this._cfg = this._imgs = this._fair = this._wheelA = this._wheelB = null;
         this._bg = this._ifs = this._up = this._ss = null;
